@@ -1,0 +1,11 @@
+﻿__pycache__/
+*.pyc
+*.pyo
+.env
+data/history/
+training/data/samples/
+training/data/models/
+paper_trades.csv
+*.zip
+*.gz
+*.parquet

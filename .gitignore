@@ -1,0 +1,22 @@
+# Logs
+*.log
+*.log.*
+
+# Data / outputs
+*.csv
+data/
+
+# Archives
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/

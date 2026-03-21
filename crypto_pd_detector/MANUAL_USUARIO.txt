@@ -1,0 +1,951 @@
+
+================================================================================
+         CRYPTO PUMP & DUMP DETECTOR — MANUAL DE USUARIO COMPLETO
+================================================================================
+Versión: 1.0  |  Fecha: Marzo 2026  |  Requiere: Python 3.11+  |  Exchange: Binance
+================================================================================
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ÍNDICE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  1.  ¿Qué es este bot y para qué sirve?
+  2.  ¿Cómo funciona internamente?
+  3.  Las 7 fases del mercado que detecta
+  4.  El sistema de clasificación P&D vs Momentum Genuino
+  5.  Los 5 módulos de análisis explicados
+  6.  El sistema de trading (ejecución de shorts)
+  7.  Gestión de riesgo — Kelly Criterion y reglas duras
+  8.  El sistema de salida 25/25/25/25
+  9.  Dashboard en tiempo real
+  10. Alertas por Telegram
+  11. Instalación paso a paso
+  12. Configuración del archivo .env
+  13. Todos los parámetros de config.py explicados
+  14. Modos de operación
+  15. Base de datos SQLite — qué guarda y cómo leerla
+  16. Flujo completo de una operación de principio a fin
+  17. Preguntas frecuentes
+  18. Advertencias y descargos de responsabilidad
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1. ¿QUÉ ES ESTE BOT Y PARA QUÉ SIRVE?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Este bot es un sistema de monitoreo y trading algorítmico que hace UNA cosa
+muy específica: detectar esquemas de Pump & Dump (P&D) en criptomonedas en
+tiempo real y, opcionalmente, abrir posiciones SHORT cuando el dump ya comenzó.
+
+¿Qué es un Pump & Dump?
+  Un P&D es una manipulación de mercado en la que un grupo coordinado de
+  personas compra silenciosamente una moneda de baja capitalización, luego
+  difunde información falsa para atraer compradores minoristas que suben el
+  precio artificialmente (pump), y finalmente venden toda su posición al mismo
+  tiempo dejando a los retail con pérdidas (dump).
+
+  El ciclo completo suele durar entre 15 minutos y 6 horas en altcoins.
+
+¿Cómo gana dinero el bot?
+  El bot NO participa en el pump. En cambio, detecta la fase de DISTRIBUCIÓN
+  (cuando los insiders empiezan a vender) y la fase de DUMP (cuando el precio
+  colapsa), y abre un SHORT para beneficiarse de la caída.
+
+  Ejemplo real típico:
+    - Token XYZUSDT sube 300% en 20 minutos
+    - Bot detecta: volumen 47x, spoofing 0.89, wallets dormidas moviéndose
+    - Bot clasifica: PUMP & DUMP con score -78/100
+    - Precio cae 40% en los siguientes 30 minutos
+    - Bot sale en 4 tranches: -10%, -25%, -40%, trailing stop
+    - Resultado: +25% a +40% de ganancia en la posición short
+
+¿Qué diferencia a este bot de los típicos bots de trading?
+  La mayoría de bots reaccionan al precio. Este bot analiza las CAUSAS del
+  movimiento de precio usando 5 capas simultáneas de análisis:
+    1. Forensia de volumen (¿el volumen es real?)
+    2. Microestructura del order book (¿hay manipulación de órdenes?)
+    3. Fase del mercado (¿en qué punto del ciclo P&D estamos?)
+    4. Clasificación de movimiento (¿genuino o manipulado?)
+    5. On-chain + social (¿hay señales externas que expliquen el movimiento?)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2. ¿CÓMO FUNCIONA INTERNAMENTE?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El bot opera en tiempo real con arquitectura completamente asíncrona (asyncio).
+Aquí el flujo de datos de principio a fin:
+
+  [BINANCE WEBSOCKET]
+       │
+       ├─ Klines 1m  ──────────────────────────────────┐
+       ├─ Klines 5m  ───────────────────────────────── │
+       ├─ Order Book (20 niveles, actualización 100ms) ─│─── PIPELINE DE ANÁLISIS
+       ├─ AggTrades (trades individuales)  ─────────── │
+       └─ BookTicker (mejor bid/ask en tiempo real)  ──┘
+                                                        │
+                                          Cada vela 1m cerrada dispara:
+                                                        │
+                                          ┌─────────────▼──────────────┐
+                                          │   analyze_volume()         │ ← Forensia
+                                          │   analyze_orderbook()      │ ← OB análisis
+                                          │   detector.update()        │ ← Fase actual
+                                          │   classify_movement()      │ ← P&D o genuine
+                                          │   score_pattern()          │ ← Score final
+                                          └─────────────┬──────────────┘
+                                                        │
+                                          ┌─────────────▼──────────────┐
+                                          │   AnalysisResult           │
+                                          │   - Fase actual            │
+                                          │   - Score P&D (-100/+100)  │
+                                          │   - Acción recomendada     │
+                                          │   - Entry/Stop/Targets     │
+                                          └──────┬──────────┬──────────┘
+                                                 │          │
+                                          ┌──────▼──┐  ┌───▼──────────┐
+                                          │Dashboard│  │  Ejecución   │
+                                          │  Rich   │  │ (si DUMP P&D)│
+                                          └─────────┘  └──────┬───────┘
+                                                              │
+                                                    ┌─────────▼────────┐
+                                                    │  SQLite (log)    │
+                                                    │  Telegram alert  │
+                                                    │  ExitManager     │
+                                                    └──────────────────┘
+
+Watchlist dinámica:
+  Cada 5 minutos el bot consulta el endpoint de 24hr ticker de Binance y
+  actualiza automáticamente la lista de los 20 tokens con mayor % de subida
+  que tengan más de $500K de volumen diario. Esto asegura que siempre estés
+  monitoreando los tokens que se están moviendo.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 3. LAS 7 FASES DEL MERCADO QUE DETECTA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El bot implementa una máquina de estados que identifica en cuál de 7 fases
+se encuentra cada token en tiempo real:
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 1: ACCUMULATION (⚪ ACUMULACIÓN)
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    Los organizadores del P&D están comprando silenciosamente. El precio
+    se mueve en un rango muy estrecho mientras el volumen sube gradualmente.
+    Es la fase más difícil de detectar.
+
+  Señales requeridas (todas deben estar presentes):
+    ✓ ATR < 1.5% en las últimas 4 horas (precio en rango apretado)
+    ✓ Volumen entre 2x y 5x el baseline (subiendo pero sin explotar)
+    ✓ Ask side drenándose (alguien compra todo sin mover el precio)
+    ✓ OBI (Order Book Imbalance) > 0.4 (más presión compradora)
+
+  Acción del bot: WATCH
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 2: IGNITION (🟡 IGNICIÓN)
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    El grupo coordinado activa el pump. El precio rompe resistencias con
+    una vela explosiva. Es cuando se envían los mensajes en grupos de Telegram
+    y comienza el FOMO de retail.
+
+  Señales:
+    ✓ Spike de volumen > 10x en una sola vela de 1 minuto
+    ✓ Precio rompe la resistencia de las últimas 4 horas
+    ✓ Bid wall aparece y se mueve hacia arriba
+    ✓ Menciones sociales suben > 300% en 30 minutos
+
+  Acción del bot: WATCH (preparar la mente para el short)
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 3: PUMP (🟢 PUMP)
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    El precio sube parabólicamente. El retail entra con FOMO. Los organizadores
+    siguen subiendo el precio para atraer más compradores a quienes venderles.
+
+  Señales:
+    ✓ Precio subió > 30% desde el punto de ignición
+    ✓ RSI en gráfico de 5 minutos > 85 (extremadamente sobrecomprado)
+    ✓ Funding rate positivo y subiendo (los longs están pagando)
+    ✓ Muchas órdenes pequeñas (retail comprando)
+
+  Acción del bot: WATCH — NO entrar short aún, el pump puede continuar
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 4: DISTRIBUTION (🟠 DISTRIBUCIÓN) ← ALERTA CRÍTICA
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    Los insiders empiezan a vender. El precio deja de hacer nuevos máximos
+    pero el volumen sigue alto. Es la señal más importante: el dump está
+    A PUNTO de comenzar.
+
+  Señales (señal de alarma máxima):
+    ✓ Órdenes de venta grandes aparecen en el ask
+    ✓ Volumen alto pero precio no sube más (techo confirmado)
+    ✓ Funding rate empieza a caer desde el pico
+    ✓ Wallets dormidas de la fase de acumulación se mueven a exchanges
+    ✓ OBI cae de > 0.7 a < 0.3 en solo 2 velas
+
+  Acción del bot: PREPARE_SHORT — alerta enviada por Telegram
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 5: DUMP (🔴 DUMP) ← PUNTO DE ENTRADA SHORT
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    El precio colapsa. Los insiders ya vendieron todo. El retail está atrapado
+    comprando en los máximos y ahora vende en pánico causando más caída.
+
+  Señales (TODAS deben cumplirse para abrir short):
+    ✓ Precio cayó > 8% desde el máximo reciente
+    ✓ Bid walls desaparecieron o fueron consumidos
+    ✓ Volumen de venta > volumen de compra por 3 velas consecutivas
+    ✓ OBI < -0.3 (el book está dominado por vendedores)
+
+  Acción del bot: SHORT_NOW (si clasificación es P&D y confianza > 70%)
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 6: GENUINE_BREAKOUT (🟢 BREAKOUT GENUINO)
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ¿Qué está pasando?
+    El movimiento de precio es orgánico y tiene fundamentales reales.
+    Puede haber una noticia real, un listing nuevo, correlación con BTC,
+    o rotación sectorial.
+
+  Señales positivas:
+    ✓ Volumen creciendo gradualmente (no explosivo)
+    ✓ Score de wash trading bajo (< 0.3)
+    ✓ RSI no en zona extrema
+    ✓ BTC también moviendose en la misma dirección
+    ✓ Otros tokens del sector también suben
+
+  Acción del bot: AVOID — el bot no abre shorts en movimientos genuinos
+
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  FASE 7: UNKNOWN (⚪ DESCONOCIDO)
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  El bot no tiene suficiente información para clasificar la fase actual.
+  Acción: WATCH
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 4. EL SISTEMA DE CLASIFICACIÓN — SCORE P&D vs MOMENTUM GENUINO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El clasificador genera un score de -100 a +100 sumando señales ponderadas:
+
+SEÑALES QUE SUMAN (momentum genuino):
+  +30  → Noticias verificables encontradas en RSS feeds (CoinDesk, CryptoPanic)
+  +25  → Otros tokens del mismo sector también están subiendo
+  +20  → BTC también se está moviendo en la misma dirección
+  +20  → El volumen creció gradualmente (no en un solo spike)
+  +25  → Se detectó un nuevo listing en exchange
+  +15  → Market cap > $100M (más difícil de manipular)
+  +10  → Patrón de compras diversificado (muchos tamaños de orden)
+
+SEÑALES QUE RESTAN (pump & dump):
+  -30  → Spike de volumen > 30x en menos de 5 minutos
+  -25  → Una sola wallet responsable de > 20% del volumen
+  -20  → No se encontró ninguna noticia después de buscar 60 segundos
+  -20  → Market cap < $10M (trivialmente fácil de manipular)
+  -25  → Score de spoofing > 0.7
+  -30  → Wallets dormidas se movieron ANTES del pump (insiders)
+  -20  → Grupos de Telegram registraron spike de menciones primero
+  -25  → Score de wash trading > 0.6
+  -35  → El precio ya está revirtiendo desde el máximo
+
+CLASIFICACIÓN FINAL:
+  Score > +40  → GENUINE_MOMENTUM (no tocar)
+  Score < -30  → PUMP_AND_DUMP (preparar short)
+  Entre ambos  → UNKNOWN (observar)
+
+Si la clasificación es GENUINE_MOMENTUM y además BTC y el sector se mueven
+juntos, se reclasifica como SECTOR_ROTATION (tampoco se opera en short).
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 5. LOS 5 MÓDULOS DE ANÁLISIS EXPLICADOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MÓDULO 1: FORENSIA DE VOLUMEN (analysis/volume_forensics.py)                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  Ratio de spike de volumen:
+    Compara el volumen actual contra el promedio de las últimas 200 velas.
+    > 10x = Sospechoso  |  > 30x = Alerta máxima
+
+  Score de Wash Trading (0.0 a 1.0):
+    Detecta comercio circular — patrón donde alguien compra y vende el mismo
+    token contra sí mismo para crear volumen falso. El algoritmo busca:
+    - Pares de compra/venta del mismo tamaño (±2%) dentro de 60 segundos
+    - Total de volumen comprador ≈ total de volumen vendedor (±5%)
+    Score > 0.6 activa la señal de wash trading.
+
+  Divergencia Volumen-Precio:
+    Correlaciona matemáticamente los cambios de volumen con los cambios de precio.
+    - Correlación muy negativa (volumen sube, precio no) = ABSORCIÓN
+      (alguien está comprando todo silenciosamente sin mover el precio)
+    - Correlación muy positiva (volumen sube, precio sube parabolicamente) = PUMP
+    - Volumen alto pero precio cayendo = DISTRIBUCIÓN
+
+  Pre-Pump Volume Buildup:
+    Compara el volumen de las últimas 6 horas contra las 42 horas anteriores.
+    Si el volumen creció > 2x antes de que el precio se moviera, hay evidencia
+    de acumulación por insiders con información previa.
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MÓDULO 2: ANÁLISIS DE ORDER BOOK (analysis/orderbook_analyzer.py)           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  Detector de Spoofing:
+    Compara snapshots del order book cada 500ms. Si aparecen órdenes grandes
+    que desaparecen en menos de 5 segundos, es spoofing.
+
+    El spoofing en P&D funciona así: los manipuladores colocan grandes órdenes
+    de compra para que parezca que hay demanda real, pero las retiran antes de
+    que el precio llegue a ese nivel. Esto engaña a los algoritmos y al retail.
+
+  Detector de Bid Walls:
+    Un "bid wall" es una orden de compra que representa > 3% de toda la
+    liquidez compradora en un solo nivel de precio.
+
+    - Bid wall que SE MUEVE HACIA ARRIBA = señal de compra coordinada (ignición)
+    - Bid wall que DESAPARECE cuando el precio se acerca = spoofing clásico P&D
+
+  Drenaje de Liquidez Ask:
+    Mide con qué velocidad se están consumiendo las órdenes de venta.
+    Si el ask se drena rápidamente pero el precio no sube = alguien compra
+    todo lo disponible silenciosamente = fase de acumulación.
+
+  Order Book Imbalance (OBI):
+    OBI = (volumen bid - volumen ask) / (volumen bid + volumen ask)
+    Rango: -1.0 (solo vendedores) a +1.0 (solo compradores)
+
+    OBI > +0.7 = presión compradora fuerte (pump en progreso)
+    OBI < -0.3 = presión vendedora fuerte (dump en progreso o distribución)
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MÓDULO 3: DETECTOR DE FASES (analysis/phase_detector.py)                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  Ver sección 3 de este manual para descripción completa de las 7 fases.
+
+  El detector es STATEFUL — mantiene memoria del estado anterior por símbolo
+  y solo transiciona cuando la confianza supera el 50%.
+
+  También calcula:
+  - RSI en gráfico de 5 minutos (usando las últimas 14 velas)
+  - ATR (Average True Range) como % del precio actual
+  - % de cambio desde el punto de ignición
+  - % de distancia al máximo reciente
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MÓDULO 4: CLASIFICADOR DE MOMENTUM (analysis/momentum_classifier.py)        │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  Ver sección 4 de este manual para el sistema de scoring completo.
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MÓDULO 5: DATOS SOCIALES Y ON-CHAIN (data/social.py, data/onchain.py)      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  Social:
+    - Verifica RSS de CoinDesk y CryptoPanic buscando el nombre del token
+    - Mide el spike de menciones en los últimos 30 minutos vs los 30 anteriores
+    - Detecta spikes en grupos de señales de Telegram (via webhook)
+
+  On-Chain (requiere claves de API de Etherscan/BSCScan):
+    - Concentración de wallets: ¿el top 10 de wallets tiene > 35% del supply?
+    - Wallets dormidas que se activan antes del pump (señal de insiders)
+    - Inflows masivos a exchanges (preparación para vender)
+
+  NOTA: En la versión actual, on-chain retorna datos vacíos sin API keys
+  configuradas. La detección funciona sin estas claves usando los otros módulos.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 6. EL SISTEMA DE TRADING (EJECUCIÓN DE SHORTS)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El bot SOLO abre un short cuando TODAS estas condiciones se cumplen al mismo
+tiempo (lista de verificación completa):
+
+  ☑ Fase actual = DUMP
+  ☑ Clasificación = PUMP_AND_DUMP
+  ☑ Precio ya cayó > 8% desde el máximo reciente (dump confirmado)
+  ☑ Volumen vendedor > volumen comprador
+  ☑ Funding rate positivo (los longs están pagando, bueno para shorts)
+  ☑ RSI < 45 y cayendo (sin rebote)
+  ☑ OBI < -0.3 (book dominado por vendedores)
+  ☑ Confianza del bot > 70%
+  ☑ No hay posición ya abierta en ese símbolo
+  ☑ No se alcanzó el límite de posiciones concurrentes (máx 3)
+  ☑ No se alcanzó el límite de pérdida diaria (-5%)
+  ☑ R:R calculado ≥ 1.5:1
+
+Si alguna condición falla, el bot NO entra. Registra el motivo en el log.
+
+Niveles de precio al entrar:
+  Entry:    precio actual (market order)
+  Stop:     entry × 1.05  (+5% = pérdida máxima del trade)
+  Target 1: entry × 0.90  (-10%)
+  Target 2: entry × 0.75  (-25%)
+  Target 3: entry × 0.60  (-40%)
+  Trailing: 8% desde el mínimo alcanzado
+
+El stop-loss se coloca ATÓMICAMENTE con la entrada (OCO order en Binance
+Futures) — nunca hay un momento en que estés en posición sin stop.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 7. GESTIÓN DE RIESGO — KELLY CRITERION Y REGLAS DURAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Kelly Criterion (Half-Kelly):
+  El bot usa la fórmula de Kelly para calcular el tamaño óptimo de cada
+  posición basado en el historial de win rate:
+
+  Kelly = (win_rate × b - (1 - win_rate)) / b
+
+  Donde b = ganancia promedio / pérdida promedio
+
+  Se usa HALF-KELLY (la mitad del Kelly) para mayor seguridad.
+  El resultado nunca puede superar el 20% del capital total.
+
+Reglas duras que NUNCA se pueden violar:
+  1. Máximo 20% del capital por operación
+  2. Máximo 3 posiciones abiertas simultáneamente
+  3. Si el bot pierde 5% del capital en un día, PARA y no opera más ese día
+  4. El stop-loss SIEMPRE se coloca junto con la entrada (sin excepciones)
+  5. R:R mínimo de 1.5:1 para entrar en cualquier trade
+  6. NO se puede promediar a la baja (pyramiding prohibido)
+  7. Nunca se cancela un stop-loss manualmente
+  8. Capital inicial configurable via INITIAL_CAPITAL en .env
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 8. EL SISTEMA DE SALIDA 25/25/25/25
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El bot NUNCA cierra una posición entera de golpe. Divide la salida en 4
+tranches del 25% cada una:
+
+  TRANCHE 1 (25% de la posición) → precio cae -10% desde entry
+    Después de llenar: stop-loss se mueve a break-even (precio de entrada)
+    Efecto: ya no puedes perder dinero en este trade
+
+  TRANCHE 2 (25% de la posición) → precio cae -25% desde entry
+    Después de llenar: stop-loss se mueve a -10% (asegura mínimo de ganancia)
+    Efecto: incluso si el precio rebota, sales con ganancia
+
+  TRANCHE 3 (25% de la posición) → precio cae -40% desde entry
+    Después de llenar: el 25% restante queda con trailing stop
+
+  TRANCHE 4 (25% restante) → trailing stop del 8%
+    Cuando el precio deja de caer y sube 8% desde el mínimo → cierra esta parte
+    Efecto: capturas el máximo movimiento posible
+
+  Ejemplo con $1,000 de posición short en XYZUSDT @ $1.00:
+    T1: cierra $250 @ $0.90  → +$25 profit (stop movido a $1.00 BE)
+    T2: cierra $250 @ $0.75  → +$62.5 profit (stop movido a $0.90)
+    T3: cierra $250 @ $0.60  → +$100 profit
+    T4: cierra $250 @ $0.62* → +$95 profit (* trailing stop activa aquí)
+
+    Total: +$282.5 profit en $1,000 = +28.25% en el trade
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 9. DASHBOARD EN TIEMPO REAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Al correr el bot verás en la terminal este dashboard (actualizado cada 1s):
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │  CRYPTO P&D DETECTOR  |  🔍 DETECTION ONLY  |  TESTNET  |  14:32  │
+  ├──────────────┬──────────────┬─────────┬────────────────┬───────────┤
+  │ SYMBOL       │ PHASE        │ TYPE    │ P&D SCORE      │ ACTION    │
+  ├──────────────┼──────────────┼─────────┼────────────────┼───────────┤
+  │ XYZUSDT      │ 🔴 DUMP      │ P&D     │ -78 ██████     │ SHORT ⚡  │
+  │ ABCUSDT      │ 🟠 DISTRIB   │ P&D     │ -45 ████       │ PREPARE   │
+  │ BTCUSDT      │ 🟢 GENUINE   │ ORGANIC │ +62 █████      │ AVOID     │
+  │ DEFUSDT      │ ⚪ ACCUM     │ UNKNOWN │ -12 █          │ WATCH     │
+  └──────────────┴──────────────┴─────────┴────────────────┴───────────┘
+
+  ACTIVE POSITIONS:
+    SHORT XYZUSDT @ $0.0847 | Stop: $0.0847 (BE) | PnL: +$28.50 | 2/4
+
+  LAST SIGNALS:
+    [14:31:44] XYZUSDT → Volume spike 47x | Spoofing 0.89 | DUMP phase
+    [14:30:11] ABCUSDT → Bid wall disappeared | OBI -0.6 | DISTRIBUTION
+
+Columnas del dashboard:
+  SYMBOL      → Token que se monitorea
+  PHASE       → Fase actual con emoji y color
+  TYPE        → P&D / ORGANIC / UNKNOWN / ROTATION
+  P&D SCORE   → Score de -100 a +100 con barra visual (rojo=P&D, verde=genuine)
+  CONF        → Confianza del análisis en %
+  ACTION      → Qué debería hacerse:
+                  SHORT_NOW   = abre short (rojo brillante)
+                  PREPARE     = dump inminente (amarillo)
+                  WATCH       = observar (cyan)
+                  AVOID       = movimiento genuino, no operar (gris)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 10. ALERTAS POR TELEGRAM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Para recibir alertas en Telegram necesitas:
+
+  PASO 1: Crear un bot de Telegram
+    1. Abre Telegram y busca @BotFather
+    2. Escribe /newbot
+    3. Ponle nombre y username
+    4. Copia el TOKEN que te da (algo como: 123456789:ABCdef...)
+
+  PASO 2: Obtener tu Chat ID
+    1. Busca @userinfobot en Telegram
+    2. Escribe /start
+    3. Copia el número que te muestra (tu chat ID)
+
+  PASO 3: Configura el .env
+    TELEGRAM_BOT_TOKEN=123456789:ABCdef...
+    TELEGRAM_CHAT_ID=-1001234567890
+
+  Tipos de alertas que recibirás:
+    🚨 P&D DETECTED     → Cuando detecta DISTRIBUTION→DUMP con confianza > 70%
+    ⚡ SHORT OPENED      → Cuando el bot abre una posición
+    ✅ Tranche X Filled  → Cuando cada tranche de salida se llena
+    🛑 STOP LOSS HIT    → Cuando salta el stop
+    📈 Daily Summary     → Resumen diario de P&L
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 11. INSTALACIÓN PASO A PASO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  REQUISITOS PREVIOS:
+    - Python 3.11 o superior (o Miniconda/Anaconda)
+    - Cuenta en Binance (para testnet: testnet.binance.vision)
+    - Conexión a internet estable (el bot usa WebSockets en tiempo real)
+
+  PASO 1: Navegar a la carpeta del bot
+    cd "C:\Users\camar\Documents\Bots\Antes del Momentum\bot ecuacion\crypto_dynamic_model\crypto_pd_detector"
+
+  PASO 2: Instalar dependencias con conda (recomendado)
+    conda install pandas numpy -y
+    pip install ccxt websockets ta rich aiohttp sqlalchemy python-telegram-bot pytest pytest-asyncio python-dotenv aiosqlite
+    pip install pandas-ta
+
+    Alternativa (solo pip con binarios precompilados):
+    pip install -r requirements.txt --prefer-binary
+
+  PASO 3: Crear el archivo de configuración
+    copy .env.example .env
+    (Luego editar .env con tus datos — ver sección 12)
+
+  PASO 4: Correr los tests para verificar que todo funciona
+    pytest tests/ -v
+    (Deben pasar todos los tests sin errores)
+
+  PASO 5: Primer arranque en modo detección
+    python main.py
+
+    Verifica que ves el dashboard y que aparecen símbolos en la tabla.
+
+  PASO 6: Validación antes de trading real
+    Corre el bot en DETECTION_ONLY=true durante al menos 2-4 semanas.
+    Revisa el archivo pd_detector.db para analizar la precisión de las señales.
+    Solo cuando tengas >70% de precisión considera activar ejecución real.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 12. CONFIGURACIÓN DEL ARCHIVO .ENV
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El archivo .env es donde configuras TODO lo sensible. NUNCA lo compartas.
+
+  ┌──────────────────────────────────────────────────────────────────┐
+  │ Variable               │ Descripción                            │
+  ├──────────────────────────────────────────────────────────────────┤
+  │ BINANCE_API_KEY        │ Tu API key de Binance (testnet primero)│
+  │ BINANCE_SECRET         │ Tu API secret de Binance               │
+  │ USE_TESTNET            │ true/false — SIEMPRE true al principio │
+  │ DETECTION_ONLY         │ true = no trades reales (modo paper)   │
+  │ INITIAL_CAPITAL        │ Capital inicial en USD para sizing     │
+  │ TELEGRAM_BOT_TOKEN     │ Token de tu bot de Telegram (opcional) │
+  │ TELEGRAM_CHAT_ID       │ Tu chat ID de Telegram (opcional)      │
+  │ DISCORD_WEBHOOK_URL    │ URL webhook de Discord (opcional)      │
+  │ ETHERSCAN_API_KEY      │ Etherscan API para datos on-chain      │
+  │ BSCSCAN_API_KEY        │ BSCScan API para datos on-chain        │
+  └──────────────────────────────────────────────────────────────────┘
+
+  Cómo obtener claves de Binance TESTNET (gratis, sin riesgo):
+    1. Ve a https://testnet.binance.vision
+    2. Haz login con GitHub
+    3. Genera API Key
+    4. Copia en BINANCE_API_KEY y BINANCE_SECRET
+    5. El testnet viene con fondos virtuales para probar
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 13. TODOS LOS PARÁMETROS DE CONFIG.PY EXPLICADOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WATCHLIST:
+  TOP_GAINERS_REFRESH_MINUTES = 5
+    → Cada cuántos minutos se actualiza la lista de top gainers (default: 5min)
+
+  MAX_WATCHLIST_SIZE = 20
+    → Cuántos tokens monitorear simultáneamente (más = más CPU/memoria)
+
+  MIN_VOLUME_USD = 500,000
+    → Filtro mínimo de volumen diario en USD. Tokens con menos se ignoran.
+    → Puedes bajar a 100,000 para tokens más pequeños, pero más falsos positivos.
+
+  MIN_MARKET_CAP_USD = 5,000,000
+    → Filtro mínimo de market cap. Muy pequeño = más fácil de manipular.
+
+FORENSIA DE VOLUMEN:
+  VOLUME_SPIKE_SUSPICIOUS = 10
+    → A partir de qué multiplicador el volumen es sospechoso (default: 10x)
+
+  VOLUME_SPIKE_HIGH_ALERT = 30
+    → A partir de qué multiplicador es alerta máxima (default: 30x)
+
+  WASH_TRADING_THRESHOLD = 0.6
+    → Score mínimo para activar señal de wash trading (0.0-1.0)
+    → Bajar = más sensible (más falsos positivos)
+    → Subir = más estricto (puede perder algunos P&D)
+
+ORDER BOOK:
+  SPOOF_SCORE_THRESHOLD = 0.7
+    → Score mínimo de spoofing para activar señal (0.0-1.0)
+
+  SPOOF_ORDER_LIFETIME_MS = 5000
+    → Una orden que desaparece en menos de X ms = spoofing (default: 5 segundos)
+
+  BID_WALL_MIN_PCT = 0.03
+    → Un bid wall es una orden que representa > X% de la liquidez total (3%)
+
+  OBI_STRONG_BUY = 0.7
+    → OBI por encima de este valor = presión compradora fuerte
+
+  OBI_STRONG_SELL = -0.3
+    → OBI por debajo de este valor = presión vendedora fuerte
+
+FASES:
+  ACCUMULATION_ATR_PCT = 0.015
+    → ATR máximo para clasificar como rango apretado en acumulación (1.5%)
+
+  IGNITION_VOLUME_SPIKE_X = 10.0
+    → Spike de volumen mínimo en 1 vela para detectar ignición
+
+  PUMP_MIN_GAIN_PCT = 0.30
+    → El precio debe haber subido al menos 30% desde ignición para ser PUMP
+
+  DUMP_PRICE_DROP_PCT = 0.08
+    → El precio debe haber caído al menos 8% desde el máximo para ser DUMP
+
+  DUMP_CONSECUTIVE_SELL_CANDLES = 3
+    → Cuántas velas bajistas consecutivas confirman el dump
+
+RIESGO:
+  MAX_POSITION_SIZE_PCT = 0.20
+    → Máximo 20% del capital por trade (incluyendo Kelly) — NO CAMBIAR
+
+  DAILY_LOSS_LIMIT_PCT = 0.05
+    → Si el bot pierde 5% del capital en el día, para de operar
+
+  MAX_CONCURRENT_POSITIONS = 3
+    → Máximo de posiciones abiertas al mismo tiempo
+
+  MIN_RISK_REWARD = 1.5
+    → R:R mínimo para entrar. 1.5 = por cada $1 arriesgado, ganar mínimo $1.50
+
+  KELLY_SAFETY_FRACTION = 0.5
+    → Se usa la mitad del Kelly Criterion (más conservador)
+
+SHORT ENTRY:
+  PRICE_DROP_SHORT_ENTRY = 0.08
+    → Confirmar dump con 8% de caída antes de entrar
+    → Subir = más confirmación (pierdes algo de entry pero más certeza)
+    → Bajar = entras antes pero más riesgo de rebote
+
+  SHORT_STOP_LOSS_PCT = 0.05
+    → Stop loss 5% por encima del entry
+    → El mínimo práctico para evitar ruido de mercado
+
+SALIDAS:
+  SHORT_TARGET_1_PCT = 0.10    → Primer target: -10%
+  SHORT_TARGET_2_PCT = 0.25    → Segundo target: -25%
+  SHORT_TARGET_3_PCT = 0.40    → Tercer target: -40%
+  SHORT_TRAILING_PCT = 0.08    → Trailing stop del 8% para el 4to tranche
+
+ALERTAS:
+  ALERT_MIN_CONFIDENCE = 0.70
+    → Solo enviar alertas cuando la confianza sea > 70%
+    → Bajar = más alertas pero más ruido
+    → Subir = solo alertas de alta calidad
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 14. MODOS DE OPERACIÓN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+MODO 1: DETECCIÓN PURA (DETECTION_ONLY=true, USE_TESTNET=true)
+  ✓ Monitorea todos los tokens en tiempo real
+  ✓ Detecta P&D y clasifica fases
+  ✓ Muestra dashboard con señales
+  ✓ Envía alertas Telegram
+  ✓ Guarda todo en SQLite
+  ✗ NO ejecuta ninguna orden
+
+  Recomendado para: aprendizaje, validación, paper trading
+
+MODO 2: PAPER TRADING (DETECTION_ONLY=true, USE_TESTNET=false)
+  Lo mismo que modo 1 pero trabajando con datos del mercado real de Binance.
+  Sin órdenes reales.
+
+  Recomendado para: validación final con datos reales antes de ir live
+
+MODO 3: TESTNET TRADING (DETECTION_ONLY=false, USE_TESTNET=true)
+  ✓ Ejecuta órdenes reales en el TESTNET de Binance (fondos virtuales)
+  ✓ Prueba toda la plumería de ejecución sin riesgo real
+
+  Recomendado para: prueba de ejecución y salidas
+
+MODO 4: LIVE TRADING (DETECTION_ONLY=false, USE_TESTNET=false)
+  ✓ Ejecuta órdenes reales con capital real
+  ⚠ SOLO usar después de semanas de validación en los otros modos
+  ⚠ Requiere claves API de Binance main con permisos de trading en futuros
+
+  Para activar: cambiar ambas variables en .env a false
+
+Comandos de consola:
+  Iniciar el bot:
+    python main.py
+
+  Correr tests:
+    pytest tests/ -v
+
+  Correr un test específico:
+    pytest tests/test_volume_forensics.py -v
+
+  Ver el log en tiempo real (en otra terminal):
+    tail -f pd_detector.log    (Linux/Mac)
+    Get-Content pd_detector.log -Wait    (PowerShell)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 15. BASE DE DATOS SQLITE — QUÉ GUARDA Y CÓMO LEERLA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+El bot guarda TODO en pd_detector.db. Puedes abrirlo con DB Browser for SQLite
+(gratis en https://sqlitebrowser.org) o con Python.
+
+Tabla: analysis_log
+  Cada análisis completado (una entrada por vela cerrada de 1m por símbolo):
+    timestamp           → Cuándo se analizó
+    symbol              → Token analizado
+    phase               → Fase detectada (DUMP, PUMP, etc.)
+    movement_type       → pump_and_dump / genuine_momentum / unknown
+    pd_score            → Score de -100 a +100
+    confidence          → Confianza del análisis (0.0-1.0)
+    action              → Acción recomendada
+    entry_price         → Precio de entrada propuesto (si aplica)
+    stop_loss           → Stop sugerido
+    targets             → Lista de targets en JSON
+    triggered_signals   → Lista de señales que se activaron
+
+Tabla: trade_log
+  Cada operación cerrada:
+    timestamp           → Cuándo se cerró
+    symbol              → Token
+    entry               → Precio de entrada
+    exit                → Precio de salida
+    pnl_usd             → Ganancia/pérdida en USD
+    reason              → Por qué se cerró (STOP / TRANCHE / TRAILING)
+
+Consultas útiles en Python:
+  import sqlite3, pandas as pd
+  conn = sqlite3.connect('pd_detector.db')
+
+  # Ver todos los P&D detectados con alta confianza
+  df = pd.read_sql("SELECT * FROM analysis_log WHERE movement_type='pump_and_dump' AND confidence>0.7", conn)
+
+  # Ver P&L total
+  df_trades = pd.read_sql("SELECT SUM(pnl_usd) as total FROM trade_log", conn)
+
+  # Win rate
+  df_wr = pd.read_sql("SELECT COUNT(*) as total, SUM(CASE WHEN pnl_usd>0 THEN 1 ELSE 0 END) as wins FROM trade_log", conn)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 16. FLUJO COMPLETO DE UNA OPERACIÓN DE PRINCIPIO A FIN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Escenario: SCAMTOKEN/USDT experimenta un P&D completo
+
+  14:00 — XYZUSDT aparece en top gainers (+15%)
+           Bot lo agrega al watchlist y comienza a monitorear
+
+  14:05 — Fase ACCUMULATION detectada (85% confianza)
+           ATR 0.8%, volumen 3.2x baseline, ask drain 0.35
+           Señal en dashboard: "⚪ ACCUM | WATCH"
+
+  14:22 — Fase IGNITION detectada (78% confianza)
+           Vela de 1m con volumen 28x baseline
+           Precio +18% en 2 minutos
+           Telegram: "🟡 IGNITION detectada en XYZUSDT"
+
+  14:28 — Fase PUMP confirmada (82% confianza)
+           Precio +55% desde ignición
+           RSI 5m = 91 (extremadamente sobrecomprado)
+           Dashboard: "🟢 PUMP | WATCH"
+
+  14:35 — Fase DISTRIBUTION detectada (76% confianza)
+           OBI cae de 0.81 a 0.22 en 2 velas
+           Funding rate empieza a caer
+           Score P&D: -61
+           Telegram: "🚨 P&D DETECTED - DISTRIBUTION - Score: -61"
+           Dashboard: "🟠 DISTRIBUTION | PREPARE_SHORT"
+
+  14:38 — Fase DUMP confirmada (89% confianza)
+           Precio cayó 8.3% desde máximo
+           3 velas bajistas consecutivas
+           OBI = -0.52
+           Score P&D: -78
+
+           VERIFICACIÓN DE CONDICIONES PARA SHORT:
+             ✓ Fase: DUMP
+             ✓ Clasificación: PUMP_AND_DUMP
+             ✓ Caída desde pico: -8.3% ≥ 8%
+             ✓ Sell volume dominante
+             ✓ OBI: -0.52 < -0.30
+             ✓ Confianza: 89% > 70%
+             ✓ R:R calculado: 1:4.8 ≥ 1.5
+             ✓ Capital disponible, max concurrentes no alcanzado
+
+           ENTRADA SHORT:
+             Entry: $0.0847
+             Stop: $0.0889 (+5%)
+             T1: $0.0762 (-10%) | T2: $0.0635 (-25%) | T3: $0.0508 (-40%)
+             Size: $850 (8.5% del capital de $10,000)
+
+           Telegram: "⚡ SHORT OPENED - XYZUSDT @ $0.0847"
+
+  14:44 — T1 FILLED @ $0.0762 (-10%)
+           $212.50 cerrado | PnL tranche: +$22.32
+           Stop movido a $0.0847 (break-even)
+           Telegram: "✅ Tranche 1/4 Filled @ $0.0762"
+
+  14:52 — T2 FILLED @ $0.0635 (-25%)
+           $212.50 cerrado | PnL tranche: +$56.25
+           Stop movido a $0.0762 (-10% profit locked)
+           Telegram: "✅ Tranche 2/4 Filled @ $0.0635"
+
+  15:08 — T3 FILLED @ $0.0508 (-40%)
+           $212.50 cerrado | PnL tranche: +$90.63
+           25% restante queda con trailing stop 8%
+
+  15:21 — Precio rebota desde $0.0489 (mínimo)
+           Trailing stop: $0.0489 × 1.08 = $0.0528
+           Precio sube a $0.0531 → TRAILING STOP HIT
+           T4 FILLED @ $0.0531 | PnL tranche: +$84.17
+
+           POSICIÓN CERRADA COMPLETAMENTE
+           PnL Total: +$253.37 (+29.8% sobre $850 invertidos)
+
+           SQLite: trade registrado
+           Telegram: "📈 Posición cerrada. PnL: +$253.37 (+29.8%)"
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 17. PREGUNTAS FRECUENTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Q: ¿Por qué el bot no está abriendo shorts aunque veo P&D en la pantalla?
+A: Revisa que todas las condiciones de entrada se cumplan. La más común que
+   falla: la fase no es DUMP todavía (puede ser DISTRIBUTION), o la confianza
+   es < 70%, o el R:R calculado es < 1.5. Revisa pd_detector.log para ver
+   exactamente qué condición bloqueó la entrada.
+
+Q: ¿El bot puede operar en SPOT además de Futuros?
+A: La lógica de short solo funciona en Futuros (necesitas poder vender corto).
+   La detección de P&D funciona sin Futuros y puedes usar las alertas para
+   decidir manualmente si salir de posiciones long.
+
+Q: ¿Qué pasa si el WebSocket se desconecta?
+A: El bot implementa reconexión automática con backoff exponencial. Empieza
+   reintentando a 1s, luego 2s, 4s, 8s... hasta un máximo de 60 segundos.
+   Todo se registra en el log.
+
+Q: ¿El bot funciona con tokens de Binance Smart Chain o Solana?
+A: Solo tokens que cotizan en Binance (USDT pairs). Los datos on-chain de
+   BSC están soportados si configuras BSCSCAN_API_KEY.
+
+Q: ¿Cuánto capital mínimo necesito?
+A: El bot funciona bien con $1,000+. Con menos, las comisiones de Binance
+   Futures pueden comer los profits de los tranches pequeños.
+   Configura INITIAL_CAPITAL en tu .env con el capital real que destinas.
+
+Q: ¿El bot opera Bitcoin o Ethereum?
+A: Técnicamente sí, pero el sistema está diseñado para detectar P&D, que
+   raramente ocurren en BTC/ETH por su alta capitalización. Para esos tokens
+   la clasificación generalmente retorna GENUINE_MOMENTUM y el bot dice AVOID.
+
+Q: ¿Cómo sé si las señales son confiables?
+A: Después de 2+ semanas en DETECTION_ONLY, analiza pd_detector.db:
+   - ¿Cuántos SHORT_NOW recomendados resultaron en caída del precio?
+   - ¿Cuál es el win rate de las señales con confidence > 0.80?
+   Si el win rate es > 60% en señales de alta confianza, el bot está
+   funcionando bien en ese mercado.
+
+Q: ¿Puedo cambiar los thresholds para ser más/menos agresivo?
+A: Sí, todos los thresholds están en config.py. Ajustes recomendados:
+   - Más señales (más ruido): bajar ALERT_MIN_CONFIDENCE a 0.60
+   - Menos señales (más calidad): subir a 0.80
+   - Entrar antes en el dump: bajar PRICE_DROP_SHORT_ENTRY a 0.05
+   - Más confirmación: subir a 0.12
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 18. ADVERTENCIAS Y DESCARGOS DE RESPONSABILIDAD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ⚠ TRADING DE ALTO RIESGO
+    El trading de criptomonedas, especialmente en futuros con apalancamiento,
+    conlleva un riesgo extremadamente alto de pérdida total del capital.
+    Este bot es una herramienta de análisis, no una garantía de ganancias.
+
+  ⚠ FALSOS POSITIVOS
+    El bot puede clasificar movimientos genuinos como P&D. Siempre verifica
+    manualmente antes de operar con capital real.
+
+  ⚠ SHORTS EN P&D = RIESGO ESPECIAL
+    Hacer short en un token que está siendo bombeado significa que el precio
+    puede seguir subiendo antes de caer. El stop-loss del 5% puede saltar
+    incluso en trades que eventualmente serían ganadores.
+
+  ⚠ NUNCA DESACTIVAR EL STOP LOSS
+    Bajo ninguna circunstancia muevas o canceles manualmente el stop-loss.
+    El bot está diseñado para que nunca haya una posición sin stop.
+
+  ⚠ EMPIEZA SIEMPRE CON TESTNET
+    USE_TESTNET=true y DETECTION_ONLY=true son los valores por defecto.
+    No cambies ninguno de estos hasta tener al menos 30 días de historial.
+
+  ⚠ REGULACIONES
+    El trading algorítmico y el shorting de criptomonedas pueden estar
+    restringidos en tu jurisdicción. Verifica las leyes locales.
+
+  ⚠ NUNCA INVIERTAS MÁS DE LO QUE PUEDES PERDER COMPLETAMENTE.
+
+================================================================================
+ FIN DEL MANUAL
+================================================================================
