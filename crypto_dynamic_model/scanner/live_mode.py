@@ -24,6 +24,19 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING
 
+# ── Diagnóstico en tiempo real — Vista [0] ───────────────────────────────────
+try:
+    from scanner.diagnostics import diag as _diag, build_diag_panel
+    _diag.install_logging_handler()
+    _diag.install_thread_excepthook()
+    _DIAG_AVAILABLE = True
+except Exception:
+    _DIAG_AVAILABLE = False
+    _diag           = None
+    def build_diag_panel(state=None):  # type: ignore
+        return Panel("[dim]Módulo de diagnóstico no disponible[/]",
+                     title="[0] DIAGNÓSTICO", border_style="red")
+
 if TYPE_CHECKING:
     from trading.paper_trader import PaperTrader
 
@@ -284,6 +297,8 @@ class LiveRankingState:
             2: "P&D DETECTOR",
             3: "PAPER TRADING",
             4: "JENKINS",
+            5: "ESTADÍSTICA",
+            6: "IA",
         }
 
         # JENKINS v5.4: resultados del escaneo autónomo de fuerza parabólica
@@ -572,8 +587,8 @@ def build_jenkins_panel(s: LiveRankingState) -> "Panel | None":
 
 def build_status_bar_with_view(s: LiveRankingState) -> Panel:
     """
-    KEYBOARD NAV: Status bar con indicadores de 4 vistas.
-    Teclas: 1=TRADING  2=P&D  3=PAPER  4=JENKINS  ←/→ navegar
+    KEYBOARD NAV: Status bar con indicadores de 6 vistas.
+    Teclas: 1=TRADING  2=P&D  3=PAPER  4=JENKINS  5=STATS  6=IA  ←/→ navegar
     """
     now = time.time()
     np_ = max(0.0, PRICE_UPDATE_INTERVAL - (now - s.last_price_update))
@@ -598,10 +613,13 @@ def build_status_bar_with_view(s: LiveRankingState) -> Panel:
 
     cv = s.current_view
     _VIEWS = {
-        1: ("[bold cyan][1]TRADING[/]",         "[dim][1]trading[/]"),
-        2: ("[bold magenta][2]P&D[/]",          "[dim][2]p&d[/]"),
-        3: ("[bold green][3]PAPER[/]",           "[dim][3]paper[/]"),
-        4: ("[bold bright_green][4]JENKINS[/]",  "[dim][4]jenkins[/]"),
+        0: ("[bold red][0]DIAG[/]",               "[dim][0]diag[/]"),
+        1: ("[bold cyan][1]TRADING[/]",            "[dim][1]trading[/]"),
+        2: ("[bold magenta][2]P&D[/]",             "[dim][2]p&d[/]"),
+        3: ("[bold green][3]PAPER[/]",             "[dim][3]paper[/]"),
+        4: ("[bold bright_green][4]JENKINS[/]",    "[dim][4]jenkins[/]"),
+        5: ("[bold yellow][5]ESTADÍSTICA[/]",      "[dim][5]stats[/]"),
+        6: ("[bold bright_cyan][6]IA[/]",          "[dim][6]ia[/]"),
     }
     view_bar = "  ".join(on if i == cv else off for i, (on, off) in _VIEWS.items())
 
@@ -890,6 +908,7 @@ def price_updater_thread(
     s: LiveRankingState,
     stop_event: threading.Event,
     paper_trader: "PaperTrader | None" = None,
+    shared_stats: "object | None" = None,
 ) -> None:
     """
     LIVE MODE: Thread 1 — Actualiza precio, var_1h, L/S%, MomDir
@@ -902,6 +921,7 @@ def price_updater_thread(
     """
     while not stop_event.is_set():
         loop_start = time.time()
+        if _diag: _diag.heartbeat("price_updater")
 
         # Obtener snapshot de símbolos y precios actuales
         with s.lock:
@@ -989,7 +1009,13 @@ def price_updater_thread(
             if paper_trader is not None:
                 try:
                     prices = {sym: d["price"] for sym, d in updates.items()}
-                    paper_trader.update_all(prices, live_data=updates, exchange=exchange)
+                    closed_now = paper_trader.update_all(prices, live_data=updates, exchange=exchange)
+                    # Disparar stats engine cuando se cierra un trade
+                    if closed_now and shared_stats is not None:
+                        try:
+                            shared_stats._trigger.set()
+                        except Exception:
+                            pass
                 except Exception:
                     pass   # nunca crashear el price updater
 
@@ -1023,6 +1049,7 @@ def top20_rescan_thread(
 
     while not stop_event.is_set():
         loop_start = time.time()
+        if _diag: _diag.heartbeat("top20_rescan")
 
         with s.lock:
             scan_list = [
@@ -1222,6 +1249,7 @@ def full_rescan_thread(
     stop_event.wait(timeout=FULL_RESCAN_INTERVAL)
 
     while not stop_event.is_set():
+        if _diag: _diag.heartbeat("full_rescan")
         s.is_rescanning   = True
         s.rescan_progress = 0
         s.error_message   = ""
@@ -1431,7 +1459,7 @@ def keyboard_listener_thread(
             while not stop_event.is_set():
                 if msvcrt.kbhit():
                     ch = msvcrt.getwch()
-                    if ch in ("1", "2", "3", "4"):
+                    if ch in ("0", "1", "2", "3", "4", "5", "6"):
                         s.current_view = int(ch)
                     elif ch in ("q", "Q"):
                         stop_event.set()
@@ -1440,7 +1468,7 @@ def keyboard_listener_thread(
                         if ch2 == "K":             # flecha izquierda
                             s.current_view = max(1, s.current_view - 1)
                         elif ch2 == "M":           # flecha derecha
-                            s.current_view = min(4, s.current_view + 1)
+                            s.current_view = min(6, s.current_view + 1)
                 stop_event.wait(timeout=0.05)
         else:
             import termios
@@ -1455,7 +1483,7 @@ def keyboard_listener_thread(
                     if not rlist:
                         continue
                     ch = sys.stdin.read(1)
-                    if ch in ("1", "2", "3", "4"):
+                    if ch in ("0", "1", "2", "3", "4", "5", "6"):
                         s.current_view = int(ch)
                     elif ch in ("q", "Q"):
                         stop_event.set()
@@ -1466,7 +1494,7 @@ def keyboard_listener_thread(
                             if ch3 == "D":         # flecha izquierda
                                 s.current_view = max(1, s.current_view - 1)
                             elif ch3 == "C":       # flecha derecha
-                                s.current_view = min(4, s.current_view + 1)
+                                s.current_view = min(6, s.current_view + 1)
             finally:
                 termios.tcsetattr(fd, termios.TCSADRAIN, old)
     except Exception:
@@ -1574,7 +1602,12 @@ def jenkins_scanner_thread(
                                 "funding_rate": 0.0,
                             }
                             jens_d = {"score": score}
-                            paper_trader.process_signal(scanner_row, jens_d, df=None)
+                            # Obtener df_1d para que MacroFilter pueda evaluar (check #15)
+                            # _fetch_df_1d tiene cache de 30min — no satura el API
+                            sym_f = (sym if "/USDT:USDT" in sym
+                                     else sym.replace("/USDT", "/USDT:USDT"))
+                            df_1d_jk = _fetch_df_1d(exchange, sym_f)
+                            paper_trader.process_signal(scanner_row, jens_d, df=df_1d_jk)
                         except Exception:
                             pass
         except Exception:
@@ -1654,6 +1687,9 @@ def run_live_display(
     paper_trader     : "PaperTrader | None" = None,  # ENHANCED: modulo de riesgo
     shared_pd        : "object | None"     = None,   # UNIFIED: SharedPDState del Bot 2
     jenkins_results  : "list | None"       = None,   # JENKINS v5.4: resultados del scan inicial
+    shared_stats     : "object | None"     = None,   # STATS: SharedStatsState
+    shared_ai        : "object | None"     = None,   # AI: SharedAIState
+    ai_symbols_ref   : "list | None"       = None,   # AI: lista mutable de símbolos activos
 ) -> None:
     """
     LIVE MODE: Punto de entrada del modo en vivo.
@@ -1695,6 +1731,14 @@ def run_live_display(
         except Exception:
             pass
 
+    # Sincronización inicial: pasar símbolos al AI inference thread
+    if ai_symbols_ref is not None:
+        try:
+            _syms = [r["symbol"] for r in initial_ranking[:20]]
+            ai_symbols_ref[:] = _syms
+        except Exception:
+            pass
+
     # EXTREME MOVES: colectar una vez al inicio + rellenar MomDir (FIX 1)
     if SHOW_EXTREME_MOVES:
         try:
@@ -1708,7 +1752,7 @@ def run_live_display(
     threads = [
         threading.Thread(
             target=price_updater_thread,
-            args=(exchange, state, stop_event, paper_trader),
+            args=(exchange, state, stop_event, paper_trader, shared_stats),
             name="live-price",
             daemon=True,
         ),
@@ -1773,8 +1817,12 @@ def run_live_display(
                 layout   = Layout()
                 sections = []
 
+                # ── Vista 0: DIAGNÓSTICO EN TIEMPO REAL ──────────────────
+                if view == 0:
+                    sections.append(Layout(build_diag_panel(state), name="diag"))
+
                 # ── Vista 1: TRADING — igual que antes, SIN Jenkins ────────
-                if view == 1:
+                elif view == 1:
                     sections.append(Layout(build_live_table(state), name="table"))
 
                     rev_panel = build_reversal_panel(state)
@@ -1873,7 +1921,34 @@ def run_live_display(
                     if ext_panel is not None:
                         sections.append(Layout(ext_panel, name="extremes", size=3))
 
-                # Status bar siempre visible con los 4 indicadores de vista
+                # ── Vista 5: ESTADÍSTICA ──────────────────────────────────
+                elif view == 5:
+                    _stats_panel = build_stats_panel(shared_stats)
+                    sections.append(Layout(_stats_panel, name="stats"))
+                    sections.append(Layout(
+                        build_live_table_compact(state, max_rows=5),
+                        name="table_compact", size=9,
+                    ))
+
+                # ── Vista 6: IA ───────────────────────────────────────────
+                elif view == 6:
+                    _ai_panel = build_ai_panel(shared_ai)
+                    sections.append(Layout(_ai_panel, name="ai"))
+                    sections.append(Layout(
+                        build_live_table_compact(state, max_rows=5),
+                        name="table_compact", size=9,
+                    ))
+
+                # Actualizar símbolos para AI inference en cada render
+                if ai_symbols_ref is not None:
+                    try:
+                        _cur_syms = [r["symbol"] for r in state.ranking[:20]]
+                        if _cur_syms and _cur_syms != ai_symbols_ref[:len(_cur_syms)]:
+                            ai_symbols_ref[:] = _cur_syms
+                    except Exception:
+                        pass
+
+                # Status bar siempre visible con los 6 indicadores de vista
                 sections.append(Layout(
                     build_status_bar_with_view(state), name="status", size=3
                 ))
@@ -1891,11 +1966,351 @@ def run_live_display(
         if paper_trader is not None and paper_trader.open:
             n = paper_trader.close_all_at_market(exchange=exchange)
             console.print(f"[yellow]  {n} posicion(es) cerrada(s) al detener el bot.[/]")
+            if n > 0 and shared_stats is not None:
+                try:
+                    shared_stats._trigger.set()
+                except Exception:
+                    pass
         _print_session_summary(paper_trader, state, console)
 
     console.print(
         "\n[yellow]⏹  Modo LIVE detenido limpiamente.[/] "
         "[dim]Volviendo al menú post-scan...[/]\n"
+    )
+
+
+# ─────────────────────────────────────────────────────────────────
+# ── STATS PANEL ──────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────
+
+
+def build_stats_panel(shared_stats: "object | None") -> "Panel":
+    """Panel [5] ESTADÍSTICA — muestra health score, métricas globales y recomendaciones."""
+    from rich.panel import Panel
+
+    if shared_stats is None:
+        return Panel(
+            "[dim]  Stats Engine no disponible.\n"
+            "  Asegúrate de correr desde main_unified.py[/dim]",
+            title="[bold yellow]📊 ESTADÍSTICA[/]",
+            border_style="yellow",
+        )
+
+    try:
+        result = shared_stats.read()
+    except Exception:
+        result = {}
+
+    if not result or not result.get("ok"):
+        n  = result.get("n_trades", 0)
+        er = result.get("error", "")
+        if er:
+            body = f"[red]Error: {er}[/]"
+        elif n == 0:
+            body = (
+                "[dim]  Sin datos de trades todavía.\n"
+                "  El módulo cargará automáticamente cuando haya trades cerrados.\n"
+                "  Fuentes: paper_trades.csv + backtest_full_*.csv[/dim]"
+            )
+        else:
+            body = f"[dim]  Calculando estadísticas ({n} trades)...[/dim]"
+        return Panel(body, title="[bold yellow]📊 ESTADÍSTICA[/]", border_style="yellow")
+
+    gs    = result.get("global", {})
+    recs  = result.get("recs", [])
+    hs    = result.get("health", 0)
+    n     = gs.get("n_trades", 0)
+    elapsed = result.get("elapsed_s", 0)
+
+    # Health score color
+    if hs >= 70:
+        hs_color = "bright_green"
+    elif hs >= 45:
+        hs_color = "yellow"
+    else:
+        hs_color = "bright_red"
+
+    lines = []
+
+    # ── Header: health score + trade count ──
+    lines.append(
+        f"[{hs_color}]● Health Score: {hs}/100[/]  "
+        f"[dim]|[/]  [white]{n} trades[/]  "
+        f"[dim]({gs.get('source_paper', 0)} paper + {gs.get('source_backtest', 0)} backtest)[/]  "
+        f"[dim]calc:{elapsed:.1f}s[/]"
+    )
+    lines.append("[dim]" + "─" * 70 + "[/]")
+
+    # ── Métricas globales (2 columnas) ──
+    def _fmt(v, fmt=".2f", suf=""):
+        return f"{v:{fmt}}{suf}" if v is not None else "--"
+
+    exp  = gs.get("expectancy_pct")
+    wr   = gs.get("win_rate")
+    pf   = gs.get("profit_factor")
+    aw   = gs.get("avg_win_pct")
+    al   = gs.get("avg_loss_pct")
+    qs   = gs.get("quality_avg")
+    mae  = gs.get("mae_avg_pct")
+    mfe  = gs.get("mfe_avg_pct")
+    slip = gs.get("slippage_avg")
+    hold = gs.get("hold_avg_hours")
+    dd   = gs.get("max_drawdown")
+    mcl  = gs.get("max_consec_loss", 0)
+
+    exp_color = "bright_green" if (exp or 0) > 0 else "bright_red"
+    pf_color  = "bright_green" if (pf or 0) >= 1.3 else ("yellow" if (pf or 0) >= 1.0 else "bright_red")
+
+    lines.append(
+        f"[cyan]Expectancy:[/] [{exp_color}]{_fmt(exp, '+.2f', '%')}[/]   "
+        f"[cyan]Win Rate:[/] [white]{_fmt(wr, '.0%')}[/]   "
+        f"[cyan]PF:[/] [{pf_color}]{_fmt(pf, '.2f')}[/]   "
+        f"[cyan]Avg W/L:[/] [green]{_fmt(aw, '+.2f', '%')}[/]/[red]{_fmt(al, '+.2f', '%')}[/]"
+    )
+    lines.append(
+        f"[cyan]Quality:[/] [white]{_fmt(qs, '.3f')}[/]   "
+        f"[cyan]MAE avg:[/] [white]{_fmt(mae, '.2f', '%')}[/]   "
+        f"[cyan]MFE avg:[/] [white]{_fmt(mfe, '.2f', '%')}[/]   "
+        f"[cyan]Slippage:[/] [white]{_fmt(slip, '+.3f', '%')}[/]   "
+        f"[cyan]Hold:[/] [white]{_fmt(hold, '.1f', 'h')}[/]   "
+        f"[cyan]DD:[/] [white]{_fmt(dd, '.1f', '$')}[/]   "
+        f"[cyan]MaxConsecLoss:[/] [white]{mcl}[/]"
+    )
+
+    # ── QUÉ MUEVE EL PNL ─────────────────────────────────────────────────────
+    drivers = result.get("pnl_drivers", {})
+    if drivers:
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        lines.append("[bold cyan]QUE MUEVE EL PNL[/]")
+
+        # LONG vs SHORT
+        by_dir = drivers.get("by_direction", {})
+        if by_dir:
+            parts = []
+            for d, s in sorted(by_dir.items()):
+                color = "green" if s["avg_pnl"] >= 0 else "red"
+                parts.append(
+                    f"[white]{d}[/] n={s['n']}  "
+                    f"WR:[white]{s['win_rate']:.0%}[/]  "
+                    f"avg:[{color}]{s['avg_pnl']:+.2f}%[/]  "
+                    f"sum:[{color}]{s['sum_pnl']:+.1f}%[/]"
+                )
+            lines.append("  [dim]Dirección:[/]  " + "   |   ".join(parts))
+
+        # Exit reason breakdown (ordenado por suma de PnL)
+        by_exit = drivers.get("by_exit_reason", {})
+        if by_exit:
+            sorted_exits = sorted(by_exit.items(), key=lambda x: -x[1]["sum_pnl"])
+            exit_parts = []
+            for er, s in sorted_exits[:5]:
+                color = "green" if s["avg_pnl"] >= 0 else "red"
+                exit_parts.append(
+                    f"[white]{er}[/]:[{color}]{s['avg_pnl']:+.2f}%[/](n={s['n']})"
+                )
+            lines.append("  [dim]Salidas:[/]   " + "  ".join(exit_parts))
+
+        # Leverage breakdown (ordenado por suma de PnL)
+        by_lev = drivers.get("by_leverage", {})
+        if by_lev:
+            sorted_levs = sorted(by_lev.items(), key=lambda x: -x[1]["sum_pnl"])
+            lev_parts = []
+            for lv, s in sorted_levs[:6]:
+                color = "green" if s["avg_pnl"] >= 0 else "red"
+                lev_parts.append(
+                    f"[cyan]{lv}x[/]:[{color}]{s['avg_pnl']:+.2f}%[/](n={s['n']})"
+                )
+            lines.append("  [dim]Leverage:[/]  " + "  ".join(lev_parts))
+            w_lev = drivers.get("avg_leverage_winners")
+            l_lev = drivers.get("avg_leverage_losers")
+            if w_lev is not None and l_lev is not None:
+                lines.append(
+                    f"  [dim]LEV ganadores avg:[/] [green]{w_lev:.1f}x[/]   "
+                    f"[dim]LEV perdedores avg:[/] [red]{l_lev:.1f}x[/]"
+                )
+
+        # Mejores/peores horas UTC
+        best_h  = drivers.get("best_hours",  [])
+        worst_h = drivers.get("worst_hours", [])
+        if best_h:
+            bh_str = "  ".join(
+                f"{h['hour']:02d}h([green]{h['avg_pnl']:+.2f}%[/])" for h in best_h
+            )
+            wh_str = "  ".join(
+                f"{h['hour']:02d}h([red]{h['avg_pnl']:+.2f}%[/])" for h in worst_h
+            )
+            lines.append(
+                f"  [dim]Mejores horas UTC:[/] {bh_str}"
+                + (f"   [dim]Peores:[/] {wh_str}" if wh_str else "")
+            )
+
+    # ── Perfil del trade ganador ──────────────────────────────────────────────
+    ws = result.get("winner_stats", {})
+    if ws and ws.get("n_winners", 0) > 0:
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        lines.append("[bold bright_green]🏆 PERFIL DEL TRADE GANADOR[/]")
+
+        wr_pct   = ws.get("win_rate_pct", 0)
+        n_w      = ws.get("n_winners", 0)
+        n_tot    = ws.get("n_total", 0)
+        avg_pnl  = ws.get("avg_pnl_pct", 0)
+        pnl_p25  = ws.get("pnl_p25", 0)
+        pnl_max  = ws.get("pnl_max", 0)
+        hold_h   = ws.get("avg_hold_hours", 0)
+        jens     = ws.get("avg_jens_score", 0)
+        qs_w     = ws.get("avg_quality_score", 0)
+        exit_r   = ws.get("best_exit_reason", "—")
+        signal   = ws.get("best_signal_type", "—")
+        hour_r   = ws.get("best_hour_range", "—")
+        vol_r    = ws.get("best_vol_regime", "—")
+
+        pnl_col = "bold bright_green" if avg_pnl >= 3 else ("green" if avg_pnl >= 1 else "yellow")
+        qs_col  = "bold green" if qs_w >= 0.65 else ("yellow" if qs_w >= 0.45 else "red")
+        wr_col  = "bright_green" if wr_pct >= 55 else ("yellow" if wr_pct >= 45 else "red")
+
+        lines.append(
+            f"  [cyan]Ganadores:[/] [{wr_col}]{n_w} de {n_tot} ({wr_pct:.0f}%)[/]   "
+            f"[cyan]PnL promedio:[/] [{pnl_col}]+{avg_pnl:.2f}%[/]   "
+            f"[cyan]Rango:[/] [dim]+{pnl_p25:.1f}% → +{pnl_max:.1f}%[/]"
+        )
+        lines.append(
+            f"  [cyan]Hold promedio:[/] [white]{hold_h:.1f}h[/]   "
+            f"[cyan]Jens Score:[/] [white]{jens:.0f}[/]   "
+            f"[cyan]Quality Score:[/] [{qs_col}]{qs_w:.3f}[/]   "
+            f"[cyan]Mejor salida:[/] [white]{exit_r}[/]"
+        )
+        lines.append(
+            f"  [cyan]Mejor señal:[/] [bright_white]{signal}[/]   "
+            f"[cyan]Mejor hora:[/] [white]{hour_r}[/]   "
+            f"[cyan]Mejor régimen:[/] [white]{vol_r}[/]"
+        )
+
+    # ── Configuración de sesión ───────────────────────────────────────────────
+    try:
+        from scanner.session_config import load_session_config
+        _scfg = load_session_config()
+        if _scfg:
+            _cap   = _scfg.get("capital", 0)
+            _mt    = _scfg.get("max_trades", 0)
+            _st    = _scfg.get("started_at", "")[:16].replace("T", " ")
+            lines.append("[dim]" + "─" * 70 + "[/]")
+            lines.append(
+                f"[dim]Sesión: Capital ${_cap:,.0f}  |  Max {_mt} trades  "
+                f"|  Iniciada: {_st} UTC[/]"
+            )
+    except Exception:
+        pass
+
+    # ── Recomendaciones ──
+    if recs:
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        lines.append("[dim]Recomendaciones:[/]")
+        _PRIO_COLOR = {"CRITICAL": "bold bright_red", "HIGH": "bold yellow",
+                       "MEDIUM": "cyan", "INFO": "dim"}
+        for r in recs[:8]:
+            pc = _PRIO_COLOR.get(r["priority"], "white")
+            lines.append(
+                f"  [{pc}][{r['priority'][:4]}][/]  "
+                f"[white]{r['rule']}[/]  "
+                f"{r['message'][:65]}"
+            )
+            lines.append(f"         [dim]→ {r['action']}[/]")
+
+    return Panel(
+        "\n".join(lines),
+        title="[bold yellow]📊 ESTADÍSTICA — Motor de Decisiones[/]",
+        border_style="yellow",
+        expand=True,
+    )
+
+
+# ─────────────────────────────────────────────────────────────────
+# ── AI PANEL ─────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────
+
+
+def build_ai_panel(shared_ai: "object | None") -> "Panel":
+    """Panel [6] IA — muestra scores de inferencia del CandlePatternAI por símbolo."""
+    from rich.panel import Panel
+
+    if shared_ai is None:
+        return Panel(
+            "[dim]  AI Inference no disponible.\n"
+            "  Asegúrate de correr desde main_unified.py[/dim]",
+            title="[bold bright_cyan]🤖 IA — CandlePatternAI[/]",
+            border_style="bright_cyan",
+        )
+
+    try:
+        scores  = shared_ai.get_scores()
+        log     = shared_ai.get_log()
+        status  = shared_ai.get_status()
+        last_run = shared_ai.get_last_run()
+    except Exception:
+        scores, log, status, last_run = {}, [], "Error", 0.0
+
+    lines = []
+
+    # Header
+    age_str = ""
+    if last_run > 0:
+        age = int(time.time() - last_run)
+        age_str = f"  [dim]última inferencia: {age}s ago[/]"
+    lines.append(f"[white]{status}[/]{age_str}")
+    lines.append(
+        "[dim]Modelo activo: 1d (SHORT prec=68.8% ✅) | "
+        "1h/15m entrenados pero NO activos (prec<43%)[/]"
+    )
+    lines.append("[dim]" + "─" * 70 + "[/]")
+
+    if not scores:
+        lines.append("[dim]  Sin inferencias todavía. El thread corre cada 60s.[/dim]")
+    else:
+        lines.append(
+            f"[dim]{'Símbolo':<16}  {'Dir':<6}  {'Señal':<14}  {'Razón':<30}[/]"
+        )
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        for sym, sc in sorted(scores.items(), key=lambda x: x[0]):
+            direction = sc.get("direction", "?")
+            signal    = sc.get("signal",    "?")
+            reason    = sc.get("reason",    "")
+            conf      = sc.get("confidence", 0.0)
+
+            if signal == "MACRO_BLOCK":
+                dir_color = "bright_red"
+                icon      = "🚫"
+            else:
+                dir_color = "bright_green"
+                icon      = "✅"
+
+            sym_short = sym.split("/")[0] if "/" in sym else sym
+            conf_str  = f" ({conf:.0%})" if conf > 0 else ""
+            reason_short = str(reason)[:30] if reason else ""
+
+            lines.append(
+                f"  [{dir_color}]{icon} {sym_short:<12}[/]  "
+                f"[white]{direction:<6}[/]  "
+                f"[white]{signal:<14}[/]{conf_str}  "
+                f"[dim]{reason_short}[/]"
+            )
+
+    # Log reciente
+    if log:
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        lines.append("[dim]Log reciente:[/]")
+        for entry in log[-6:]:
+            lines.append(f"  [dim]{entry}[/]")
+
+    # Info de mejora futura
+    lines.append("[dim]" + "─" * 70 + "[/]")
+    lines.append(
+        "[dim]Para activar 1h/15m: reentrenar con horizon=6/12 + features RSI/MACD/OI[/]"
+    )
+
+    return Panel(
+        "\n".join(lines),
+        title="[bold bright_cyan]🤖 IA — CandlePatternAI (MacroFilter 1d)[/]",
+        border_style="bright_cyan",
+        expand=True,
     )
 
 
@@ -1941,11 +2356,18 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                 color = "bright_green" if total_pnl >= 0 else "bright_red"
                 tp_st = ("TP2" if t.tp2_hit else "TP1" if t.tp1_hit else "OPEN")
                 sym   = t.symbol.split("/")[0]
+                lev_val = getattr(t, "leverage", 1)
+                lev_color = (
+                    "bright_red"  if lev_val >= 7 else
+                    "yellow"      if lev_val >= 4 else
+                    "cyan"
+                )
                 lines.append(
                     f"[bold]{sym: <8}[/] [{color}]{t.direction: <5}[/]"
                     f" ${t.entry_price:.6f} -> ${t.current_price:.6f}"
                     f"  [{color}]{upct:+.1f}% (${total_pnl:+.2f})[/]"
                     f"  RR:{t.rr_ratio:.1f}x"
+                    f"  [{lev_color}]LEV:{lev_val}x[/]"
                     f"  J:{t.jens_score:.0f}"
                     f"  {tp_st}"
                     f"  [dim]{t.hold_hours():.1f}h[/]"
@@ -1960,8 +2382,10 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                 ep  = t.entry_price
                 d   = t.direction
 
-                sl_type = "ATR" if atr > 0 else "fijo"
-                sl_pct  = abs(ep - sl) / ep * 100 if ep > 0 else 0
+                sl_type  = "ATR" if atr > 0 else "fijo"
+                sl_pct   = abs(ep - sl) / ep * 100 if ep > 0 else 0
+                lev_d    = getattr(t, "leverage", 1)
+                notional = pos * lev_d
 
                 def _pct(target, entry, direction):
                     if entry <= 0 or target <= 0:
@@ -1970,8 +2394,9 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                     return f"{-p if direction == 'SHORT' else p:+.1f}%"
 
                 lines.append(
-                    f"  [dim]Pos:[/] [white]${pos:.2f}[/]  "
-                    f"[dim]SL:[/] [red]${sl:.6f}[/][dim]({sl_type} -{sl_pct:.1f}%)[/]  "
+                    f"  [dim]Margen:[/] [white]${pos:.2f}[/]"
+                    f"  [dim][cyan]LEV {lev_d}x → ${notional:.2f} notional[/][/]"
+                    f"  [dim]SL:[/] [red]${sl:.6f}[/][dim]({sl_type} -{sl_pct:.1f}%)[/]  "
                     f"[dim]TP1:[/][yellow]${tp1:.6f}[/][dim]{_pct(tp1,ep,d)}[/]  "
                     f"[dim]TP2:[/][green]${tp2:.6f}[/][dim]{_pct(tp2,ep,d)}[/]  "
                     f"[dim]TP3:[/][bright_green]${tp3:.6f}[/][dim]{_pct(tp3,ep,d)}[/]"

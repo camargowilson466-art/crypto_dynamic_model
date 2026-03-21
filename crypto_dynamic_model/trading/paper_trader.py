@@ -10,6 +10,7 @@ from typing      import Optional
 import time
 import json
 import os
+import threading
 
 from trading.trade_logger import TradeLogger
 from trading.risk_engine import (
@@ -45,10 +46,11 @@ class Trade:
     trailing_active : bool = False
 
     # Sizing
-    position_size   : float = 0.0    # USDT invertidos
-    qty             : float = 0.0    # unidades del activo
+    position_size   : float = 0.0    # USDT margin depositado
+    qty             : float = 0.0    # unidades del activo controladas (margin * leverage / price)
     qty_remaining   : float = 0.0    # tras TPs parciales
     risk_usdt       : float = 0.0
+    leverage        : int   = 1      # apalancamiento aplicado (1-10x, calculado por LeverageOptimizer)
 
     # Estado
     tp1_hit         : bool  = False
@@ -74,6 +76,12 @@ class Trade:
     vol_regime      : str   = "NORMAL"
     category        : str   = "C"
 
+    # Señal original del scanner (antes de slippage)
+    signal_price    : float = 0.0
+
+    # Quality score calculado al cierre por stats engine
+    quality_score   : float = 0.0
+
     # Momentum live
     mom_dir         : str   = "NEUTRAL"
     mom_dir_history : list  = field(default_factory=list)
@@ -98,6 +106,7 @@ class PaperTrader:
         self.closed   : list[Trade]      = []
         self.rejected : list[dict]       = []   # senales rechazadas hoy
         self.logger   = TradeLogger()
+        self._lock    = threading.RLock()       # protege open dict (check-then-act)
         self._load_open_trades()
 
     def _save_open_trades(self) -> None:
@@ -116,7 +125,8 @@ class PaperTrader:
             with open(OPEN_TRADES_FILE) as f:
                 data = json.load(f)
             for sym, d in data.items():
-                trade = Trade(**d)
+                known = {k: v for k, v in d.items() if k in Trade.__dataclass_fields__}
+                trade = Trade(**known)
                 self.open[sym] = trade
                 self.risk.register_open(trade.position_size, trade.category)
             print(f"[PaperTrader] {len(self.open)} trades restaurados desde disco.")
@@ -137,11 +147,12 @@ class PaperTrader:
         """
         symbol = scanner_row.get("symbol", "")
 
-        # No abrir si ya hay posicion en este simbolo
-        if symbol in self.open:
-            return {"opened": False, "reason": "Posicion ya abierta"}
+        with self._lock:
+            # No abrir si ya hay posicion en este simbolo
+            if symbol in self.open:
+                return {"opened": False, "reason": "Posicion ya abierta"}
 
-        # Evaluar con RiskEngine
+        # Evaluar con RiskEngine (fuera del lock — puede tardar)
         eval_r = self.risk.evaluate_entry(scanner_row, jens, df)
 
         if not eval_r["approved"]:
@@ -151,9 +162,17 @@ class PaperTrader:
                 "signal": scanner_row.get("signal", ""),
                 "ts"    : time.time(),
             })
+            try:
+                from scanner.diagnostics import diag as _d
+                _d.add_rejection(symbol, eval_r["reason"], scanner_row.get("signal", ""))
+            except Exception:
+                pass
             return {"opened": False, "reason": eval_r["reason"]}
 
-        # Abrir trade
+        # Abrir trade — aplicar leverage al qty (margin queda fijo, notional = margin * leverage)
+        lev           = eval_r.get("leverage", 1)
+        qty_leveraged = eval_r["qty"] * lev
+
         trade = Trade(
             symbol         = symbol,
             direction      = eval_r["direction"],
@@ -167,9 +186,10 @@ class PaperTrader:
             tp3            = eval_r["tp3"],
             trailing_stop  = eval_r["trailing"],
             position_size  = eval_r["position_size"],
-            qty            = eval_r["qty"],
-            qty_remaining  = eval_r["qty"],
+            qty            = qty_leveraged,
+            qty_remaining  = qty_leveraged,
             risk_usdt      = eval_r["risk_usdt"],
+            leverage       = lev,
             atr_entry      = eval_r["atr_used"],
             rr_ratio       = eval_r["rr_ratio"],
             jens_score     = eval_r["jens_score"],
@@ -179,13 +199,22 @@ class PaperTrader:
             vol_regime     = eval_r["vol_regime"],
             category       = eval_r["category"],
             mom_dir        = scanner_row.get("mom_dir", "NEUTRAL"),
+            signal_price   = float(scanner_row.get("price", eval_r["entry"])),
             max_price_seen = eval_r["entry"],
             min_price_seen = eval_r["entry"],
         )
 
-        self.open[symbol] = trade
+        with self._lock:
+            self.open[symbol] = trade
         self._save_open_trades()
         self.risk.register_open(eval_r["position_size"], eval_r["category"])
+        try:
+            from scanner.diagnostics import diag as _d
+            _d.add_approval(symbol)
+            _d.add_trade_event(symbol, "OPEN",
+                               f"{eval_r['direction']} @ {eval_r['entry']:.4f}")
+        except Exception:
+            pass
 
         try:
             self.logger.log_open(trade, self.risk.get_status()["capital"])
@@ -228,11 +257,9 @@ class PaperTrader:
                 continue  # sin precio en ningún formato → saltar este ciclo
             trade.current_price = price
 
-            # Actualizar máximo/mínimo visto
-            if trade.direction == "LONG":
-                trade.max_price_seen = max(trade.max_price_seen, price)
-            else:
-                trade.min_price_seen = min(trade.min_price_seen, price)
+            # Actualizar máximo/mínimo visto (ambas direcciones siempre)
+            trade.max_price_seen = max(trade.max_price_seen, price)
+            trade.min_price_seen = min(trade.min_price_seen, price)
 
             # Actualizar mom_dir desde live_data si está disponible
             if live_data is not None and symbol in live_data:
@@ -260,7 +287,8 @@ class PaperTrader:
             result = self._check_trade(trade, price)
             if result:
                 closed_now.append(result)
-                del self.open[symbol]
+                with self._lock:
+                    self.open.pop(symbol, None)
                 self._save_open_trades()
 
         return closed_now
@@ -364,6 +392,29 @@ class PaperTrader:
         t.exit_reason   = reason
         t.is_closed     = True
         t.qty_remaining = 0.0
+
+        # Calcular quality_score al cierre (lazy import para evitar circular)
+        try:
+            from trading.stats_engine import compute_quality_score
+            t.quality_score = compute_quality_score(
+                entry_price = t.entry_price,
+                exit_price  = t.exit_price,
+                sl          = t.sl,
+                tp3         = t.tp3,
+                max_price   = t.max_price_seen,
+                min_price   = t.min_price_seen,
+                direction   = t.direction,
+                pnl_pct     = t.pnl_pct,
+            )
+        except Exception:
+            pass
+
+        try:
+            from scanner.diagnostics import diag as _d
+            _d.add_trade_event(t.symbol, t.exit_reason or "CLOSE",
+                               f"pnl={t.pnl_pct:+.2f}% @ {price:.4f}")
+        except Exception:
+            pass
 
         won = t.pnl_usdt > 0
         self.risk.update_after_close(t.pnl_usdt, won)

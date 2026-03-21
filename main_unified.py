@@ -35,7 +35,13 @@ import os
 import sys
 import threading
 import time
+import warnings
+import numpy as np
 from typing import Any
+
+# Suprimir RuntimeWarning de numpy (corrcoef con stddev=0 en símbolos flat/illíquidos)
+np.seterr(invalid="ignore")
+warnings.filterwarnings("ignore", category=RuntimeWarning, module="numpy")
 
 # ── Paths absolutos ────────────────────────────────────────────────────────
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -177,6 +183,211 @@ class SharedPDState:
     def running(self) -> bool:
         with self._lock:
             return self._running
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PUENTE STATS ENGINE
+# ══════════════════════════════════════════════════════════════════════════════
+
+class SharedStatsState:
+    """
+    Almacena el último resultado del stats_engine thread-safe.
+    stats_engine_thread escribe. build_stats_panel() y el display leen.
+    """
+
+    def __init__(self) -> None:
+        self._lock   = threading.Lock()
+        self._result : dict = {}
+        self._running: bool = True
+        self._trigger: threading.Event = threading.Event()
+
+    def write(self, result: dict) -> None:
+        with self._lock:
+            self._result = result
+
+    def read(self) -> dict:
+        with self._lock:
+            return dict(self._result)
+
+    def trigger(self) -> None:
+        """Llamar cuando cierre un trade para forzar recálculo inmediato."""
+        self._trigger.set()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._running = False
+        self._trigger.set()
+
+    @property
+    def running(self) -> bool:
+        with self._lock:
+            return self._running
+
+
+def stats_engine_thread(shared: SharedStatsState, interval_s: int = 300) -> None:
+    """
+    Daemon thread que corre run_stats_engine() cada `interval_s` segundos
+    o inmediatamente cuando shared.trigger() es llamado.
+    """
+    try:
+        from trading.stats_engine import run_stats_engine
+    except ImportError as e:
+        print(f"[StatsEngine] No se pudo importar stats_engine: {e}")
+        return
+
+    while shared.running:
+        try:
+            result = run_stats_engine()
+            shared.write(result)
+        except Exception as e:
+            shared.write({"ok": False, "error": str(e), "n_trades": 0,
+                          "global": {}, "recs": [], "health": 0})
+        # Esperar hasta próximo ciclo o trigger
+        shared._trigger.wait(timeout=interval_s)
+        shared._trigger.clear()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PUENTE AI INFERENCE
+# ══════════════════════════════════════════════════════════════════════════════
+
+class SharedAIState:
+    """
+    Almacena los scores de inferencia por símbolo del CandlePatternAI.
+    ai_inference_thread escribe. build_ai_panel() lee.
+    """
+
+    def __init__(self) -> None:
+        self._lock    = threading.Lock()
+        self._scores  : dict[str, dict] = {}   # symbol → {direction, confidence, signal}
+        self._log     : list[str] = []
+        self._status  : str = "⏳ Iniciando..."
+        self._running : bool = True
+        self._last_run: float = 0.0
+
+    def write_scores(self, scores: dict[str, dict]) -> None:
+        with self._lock:
+            self._scores.update(scores)
+            self._last_run = time.time()
+
+    def write_log(self, msg: str) -> None:
+        with self._lock:
+            self._log.append(msg)
+            if len(self._log) > 30:
+                self._log.pop(0)
+
+    def set_status(self, status: str) -> None:
+        with self._lock:
+            self._status = status
+
+    def get_scores(self) -> dict[str, dict]:
+        with self._lock:
+            return dict(self._scores)
+
+    def get_log(self) -> list[str]:
+        with self._lock:
+            return list(self._log[-8:])
+
+    def get_status(self) -> str:
+        with self._lock:
+            return self._status
+
+    def get_last_run(self) -> float:
+        with self._lock:
+            return self._last_run
+
+    def stop(self) -> None:
+        with self._lock:
+            self._running = False
+
+    @property
+    def running(self) -> bool:
+        with self._lock:
+            return self._running
+
+
+def ai_inference_thread(
+    shared_ai   : SharedAIState,
+    exchange    : Any,
+    get_symbols : Any,          # callable que retorna list[str] de símbolos activos
+    interval_s  : int = 60,
+) -> None:
+    """
+    Daemon thread que corre inferencia del CandlePatternAI en los top20 tokens
+    cada `interval_s` segundos usando df_1d (y df_1h si disponible).
+    """
+    try:
+        from trading.macro_filter import load_macro_filter, MacroFilter
+        mf: MacroFilter = load_macro_filter()
+        shared_ai.set_status("✅ Modelo cargado")
+    except Exception as e:
+        shared_ai.set_status(f"🔴 Error cargando modelo: {e}")
+        return
+
+    def _fetch_ohlcv(sym: str, tf: str, limit: int = 100) -> "Any | None":
+        try:
+            import pandas as pd
+            data = exchange.fetch_ohlcv(sym, timeframe=tf, limit=limit)
+            if not data:
+                return None
+            df = pd.DataFrame(data, columns=["ts", "open", "high", "low", "close", "volume"])
+            df["ts"] = pd.to_datetime(df["ts"], unit="ms", utc=True)
+            df.set_index("ts", inplace=True)
+            return df
+        except Exception:
+            return None
+
+    while shared_ai.running:
+        symbols = get_symbols()
+        if not symbols:
+            time.sleep(interval_s)
+            continue
+
+        new_scores: dict[str, dict] = {}
+        n_ok = 0
+
+        for sym in symbols[:20]:
+            if not shared_ai.running:
+                break
+            try:
+                # Normalizar a formato futures ccxt
+                sym_f = sym if "/USDT:USDT" in sym else sym.replace("/USDT", "/USDT:USDT")
+                df_1d = _fetch_ohlcv(sym_f, "1d", limit=60)
+                if df_1d is None or len(df_1d) < 20:
+                    continue
+
+                # MacroFilter usa solo el modelo 1d (SHORT precision 68.8%)
+                # direction LONG para evaluar el contexto macro
+                approved, reason = mf.check(df_1d=df_1d, bot_direction="LONG")
+                confidence = 0.0
+                try:
+                    _dir_1d, confidence = mf.predict_1d(df_1d)
+                    confidence = float(confidence)
+                except Exception:
+                    pass
+
+                signal = "MACRO_PASS" if approved else "MACRO_BLOCK"
+                new_scores[sym] = {
+                    "direction" : "LONG" if approved else "SHORT",
+                    "confidence": confidence,
+                    "signal"    : signal,
+                    "reason"    : reason,
+                    "ts"        : time.time(),
+                }
+                n_ok += 1
+
+                ts_str = time.strftime("%H:%M:%S")
+                icon   = "✅" if approved else "🚫"
+                shared_ai.write_log(f"{ts_str} {sym.split('/')[0]:<8} {icon} {signal} {reason}")
+
+            except Exception:
+                pass
+
+        if new_scores:
+            shared_ai.write_scores(new_scores)
+            shared_ai.set_status(f"✅ {n_ok}/{len(symbols[:20])} tokens — {time.strftime('%H:%M:%S')}")
+
+        time.sleep(interval_s)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -574,11 +785,32 @@ def main() -> None:
     print("  ╚══════════════════════════════════════════════════════╝")
     print()
 
-    shared = SharedPDState()
+    shared       = SharedPDState()
+    shared_stats = SharedStatsState()
+    shared_ai    = SharedAIState()
+
+    # ── Configuración de sesión interactiva ──────────────────────────────────
+    try:
+        from scanner.session_config import ask_session_config, save_session_config
+        cfg = ask_session_config()
+        save_session_config(cfg)
+    except (KeyboardInterrupt, EOFError):
+        print("\n  Cancelado.")
+        return
+    except Exception as _cfg_err:
+        print(f"  [session_config] Error: {_cfg_err} — usando valores por defecto")
+        cfg = {"capital": 1000.0, "max_trades": 3,
+               "capital_deployed_pct": 30.0, "position_pct": 10.0}
+
+    # Parchear constantes de módulo ANTES de crear RiskEngine
+    # (evaluate_entry las lee como variables de módulo, no como self.X)
+    import trading.risk_engine as _re
+    _re.MAX_OPEN_TRADES      = cfg["max_trades"]
+    _re.MAX_CAPITAL_DEPLOYED = cfg["capital_deployed_pct"]
 
     # Crear paper_trader antes de lanzar Bot 2 para poder pasarlo al thread
     # (PaperTrader no necesita exchange — solo carga estado desde disco)
-    risk_engine  = RiskEngine(capital=1000.0)
+    risk_engine  = RiskEngine(capital=cfg["capital"])
     paper_trader = PaperTrader(risk_engine=risk_engine)
 
     # ── Lanzar Bot 2 como thread daemon ──────────────────────────────────
@@ -592,6 +824,16 @@ def main() -> None:
         pd_thread.start()
         print("  P&D Detector iniciado en background (WebSocket 1m)")
         time.sleep(2)
+
+    # ── Stats Engine thread ───────────────────────────────────────────────
+    se_thread = threading.Thread(
+        target=stats_engine_thread,
+        args=(shared_stats, 300),
+        name="stats-engine",
+        daemon=True,
+    )
+    se_thread.start()
+    print("  Stats Engine iniciado en background (cada 5 min)")
 
     # ── Conectar Binance REST (Bot 1) ─────────────────────────────────────
     print("  Conectando a Binance (REST)...", end="", flush=True)
@@ -639,6 +881,23 @@ def main() -> None:
         except Exception as _e:
             print(f" Error pre-cargando histórico P&D: {_e}")
 
+    # ── AI Inference thread ───────────────────────────────────────────────
+    # get_symbols lambda: retorna símbolos del top20 actual desde shared_ai cuando
+    # run_live_display lo actualice; hasta entonces lista vacía (se llena en live)
+    _ai_symbols: list[str] = []
+
+    def _get_ai_symbols() -> list[str]:
+        return list(_ai_symbols)
+
+    ai_thread = threading.Thread(
+        target=ai_inference_thread,
+        args=(shared_ai, exchange, _get_ai_symbols, 60),
+        name="ai-inference",
+        daemon=True,
+    )
+    ai_thread.start()
+    print("  AI Inference iniciado en background (cada 60s)")
+
     print("  Iniciando scanner de momentum...\n")
 
     # ── Loop principal ────────────────────────────────────────────────────
@@ -664,6 +923,9 @@ def main() -> None:
                     paper_trader=paper_trader,
                     shared_pd=shared,
                     jenkins_results=jenkins_results,
+                    shared_stats=shared_stats,
+                    shared_ai=shared_ai,
+                    ai_symbols_ref=_ai_symbols,
                 )
 
         from main import post_scan_menu
@@ -674,6 +936,8 @@ def main() -> None:
         break
 
     shared.stop()
+    shared_stats.stop()
+    shared_ai.stop()
     print("\n  Detenido.\n")
 
 

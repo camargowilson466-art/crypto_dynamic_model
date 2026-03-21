@@ -136,20 +136,24 @@ JENKINS_DIRECT_TP3_MULT     = 6.0    # TP3 si continua el momentum
 
 
 # ── Macro Filter (lazy load — no bloquea si el modelo no existe) ─────────────
-_MACRO_FILTER = None
+_MACRO_FILTER      = None
+_MACRO_FILTER_LOCK = __import__("threading").Lock()
 
 
 def _get_macro_filter():
-    """Carga el MacroFilter una sola vez y lo reutiliza."""
+    """Carga el MacroFilter una sola vez y lo reutiliza (thread-safe)."""
     global _MACRO_FILTER
-    if _MACRO_FILTER is None:
-        try:
-            from trading.macro_filter import load_macro_filter
-            _MACRO_FILTER = load_macro_filter()
-        except Exception as e:
-            log.debug(f"MacroFilter no disponible: {e}")
-            from trading.macro_filter import MacroFilter
-            _MACRO_FILTER = MacroFilter()   # vacio — fail-safe
+    if _MACRO_FILTER is not None:          # fast path sin lock
+        return _MACRO_FILTER
+    with _MACRO_FILTER_LOCK:
+        if _MACRO_FILTER is None:          # double-check bajo lock
+            try:
+                from trading.macro_filter import load_macro_filter
+                _MACRO_FILTER = load_macro_filter()
+            except Exception as e:
+                log.debug(f"MacroFilter no disponible: {e}")
+                from trading.macro_filter import MacroFilter
+                _MACRO_FILTER = MacroFilter()   # vacio — fail-safe
     return _MACRO_FILTER
 
 
@@ -409,6 +413,22 @@ class RiskEngine:
         sizing = self._calculate_position_size(
             price, levels["sl"], atr, vol_regime, capital_free)
 
+        # 16. Leverage óptimo (LeverageOptimizer — Engle + Kelly)
+        try:
+            from trading.leverage_optimizer import calculate_optimal_leverage
+            sl_dist_pct = abs(price - levels["sl"]) / price * 100 if price > 0 else 0.0
+            atr_pct_val = atr / price * 100 if price > 0 else 2.0
+            opt_leverage = calculate_optimal_leverage(
+                vol_regime  = vol_regime,
+                atr_pct     = atr_pct_val,
+                sl_dist_pct = sl_dist_pct,
+                rr_ratio    = rr,
+                jens_score  = jens_score_val,
+                mom_dir     = scanner_row.get("mom_dir", "NEUTRAL"),
+            )
+        except Exception:
+            opt_leverage = 1
+
         return {
             "approved"          : True,
             "direction"         : direction,
@@ -426,6 +446,7 @@ class RiskEngine:
             "atr_used"          : atr,
             "vol_regime"        : vol_regime,
             "jens_score"        : jens_score_val,
+            "leverage"          : opt_leverage,
             "category"          : "C",
             "is_jenkins_direct" : is_jenkins_direct,
             "token_profile"     : profile_params.get("description", "default"),
@@ -610,6 +631,11 @@ class RiskEngine:
         self.trading_paused = True
         self.pause_reason   = reason
         self.pause_until_ts = time.time() + hours * 3600
+        try:
+            from scanner.diagnostics import diag as _d
+            _d.add_circuit_break(reason, hours)
+        except Exception:
+            pass
 
     def update_after_close(self, pnl_usdt: float, won: bool) -> None:
         """Actualizar estado tras cerrar un trade."""

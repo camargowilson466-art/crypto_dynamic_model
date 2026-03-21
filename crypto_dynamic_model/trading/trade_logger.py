@@ -23,6 +23,8 @@ COLUMNS = [
     "exit_reason",    "tp1_hit",        "tp2_hit",       "vol_regime",
     "category",       "market_phase",   "daily_loss_pct","drawdown_pct",
     "consecutive_losses",
+    "leverage",
+    "signal_price",     "max_price_seen",   "min_price_seen",   "quality_score",
 ]
 
 
@@ -97,6 +99,11 @@ class TradeLogger:
             "daily_loss_pct"    : daily_loss_pct,
             "drawdown_pct"      : dd_pct,
             "consecutive_losses": consec,
+            "leverage"          : getattr(t, "leverage", 1),
+            "signal_price"      : getattr(t, "signal_price", ""),
+            "max_price_seen"    : getattr(t, "max_price_seen", ""),
+            "min_price_seen"    : getattr(t, "min_price_seen", ""),
+            "quality_score"     : getattr(t, "quality_score", ""),
         }
         with open(self.path, "a", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=COLUMNS).writerow(row)

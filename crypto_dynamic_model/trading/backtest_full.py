@@ -194,6 +194,10 @@ class FullBacktestTrade:
     tp3_reached   : bool  = False
     sl_hit        : bool  = False
 
+    # Stats engine
+    signal_price  : float = 0.0    # = entry_price en backtest (sin slippage observable)
+    quality_score : float = 0.0    # calculado en save_results
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # HELPERS
@@ -1272,11 +1276,26 @@ def save_results(trades: list[FullBacktestTrade], days: int) -> None:
         "pnl_pct_raw", "pnl_pct_lev", "pnl_usdt",
         "max_profit_pct", "max_loss_pct",
         "tp1_reached", "tp2_reached", "tp3_reached", "sl_hit",
+        "signal_price", "quality_score",
     ]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         for t in trades:
+            # Calcular quality_score al guardar si no fue calculado antes
+            if t.quality_score == 0.0 and t.approved and t.entry_price > 0:
+                sl_dist = abs(t.entry_price - t.sl) if t.sl > 0 else (t.entry_price * 0.02)
+                mae_norm = min(t.max_loss_pct / 100.0, 1.0) if t.max_loss_pct > 0 else 0.0
+                tp_range = abs(t.tp3 - t.entry_price) if t.tp3 > 0 else sl_dist * 3
+                mfe_pct  = t.max_profit_pct / 100.0 if t.max_profit_pct > 0 else 0.0
+                mfe_captured = min(mfe_pct / (tp_range / t.entry_price), 1.0) if tp_range > 0 else 0.0
+                rr_real  = t.pnl_pct_raw / (sl_dist / t.entry_price * 100) if sl_dist > 0 else 0.0
+                rr_norm  = max(0.0, min(rr_real / 3.0, 1.0))
+                t.quality_score = round(
+                    (1 - mae_norm) * 0.35 + mfe_captured * 0.40 + rr_norm * 0.25, 4
+                )
+            if t.signal_price == 0.0:
+                t.signal_price = t.entry_price
             w.writerow({
                 "symbol"        : t.symbol,
                 "timestamp"     : t.timestamp,
@@ -1311,6 +1330,8 @@ def save_results(trades: list[FullBacktestTrade], days: int) -> None:
                 "tp2_reached"   : t.tp2_reached,
                 "tp3_reached"   : t.tp3_reached,
                 "sl_hit"        : t.sl_hit,
+                "signal_price"  : t.signal_price,
+                "quality_score" : t.quality_score,
             })
     print(f"  CSV guardado: {path} ({len(trades)} registros totales)")
 
