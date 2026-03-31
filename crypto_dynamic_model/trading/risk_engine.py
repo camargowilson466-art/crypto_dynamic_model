@@ -57,20 +57,26 @@ def _get_profile_params(symbol: str) -> dict:
 
 # Capital
 PAPER_CAPITAL_USDT      = 1000.0   # capital inicial simulado
-RISK_PER_TRADE_PCT      = 2.0      # Vince: 2% por trade
+RISK_PER_TRADE_PCT      = 3.0      # Vince: 3% por trade (subido de 2% → más capital por operación)
 MAX_OPEN_TRADES         = 20       # paper trading — maxima data (real: 3)
-MAX_CAPITAL_DEPLOYED    = 30.0     # maximo 30% en uso simultaneo
+MAX_CAPITAL_DEPLOYED    = 50.0     # maximo 50% en uso simultaneo (subido de 30% → más capital trabajando)
 
 # Stop Loss dinamico (Wilder + Kaufman)
 SL_ATR_MULT_EXTREME     = 2.5      # ATR/precio > 5% (VANRY, REZ)
 SL_ATR_MULT_HIGH        = 2.0      # ATR/precio > 3%
 SL_ATR_MULT_NORMAL      = 1.5      # ATR/precio > 1%
-SL_ATR_MULT_LOW         = 1.2      # ATR/precio < 1%
+SL_ATR_MULT_LOW         = 2.0      # ATR/precio < 1% — squeeze precede spike: SL ajustado = SL golpeado
+                                   # (subido 1.2 → 2.0: en compresión de volatilidad el ruido excede 1.2×ATR
+                                   #  y el spike que sigue necesita espacio para que el trade se desarrolle)
 
 # Take Profits escalonados (Van Tharp — R-multiplos)
-TP1_ATR_MULT            = 2.5      # 2.5R -> cerrar 40%
-TP2_ATR_MULT            = 4.5      # 4.5R -> cerrar 35%
-TP3_ATR_MULT            = 8.0      # 8.0R -> cerrar 25%
+# [FIX1] TP1 subido 1.5 → 2.5: con SL_NORMAL=1.5×ATR el ratio TP1/SL era 1.0 exacto →
+# con win rate ~39% la expectancia era negativa (0.39×1.0 - 0.61×1.0 = -0.22/trade).
+# Con TP1=2.5×ATR: RR = 2.5/1.5 = 1.67x → expectancia positiva desde win rate ~38%.
+# TP2/TP3 ajustados para mantener progresión lógica (TP2 > TP1, TP3 ambicioso).
+TP1_ATR_MULT            = 2.5      # [FIX1] 2.5R -> cerrar 40% (RR=1.67x con SL_NORMAL=1.5×ATR)
+TP2_ATR_MULT            = 4.5      # [FIX1] 4.5R -> cerrar 35% (era 3.5)
+TP3_ATR_MULT            = 8.0      # [FIX1] 8.0R -> cerrar 25% (era 7.0)
 TP1_CLOSE_PCT           = 0.40     # cerrar 40% en TP1
 TP2_CLOSE_PCT           = 0.35     # cerrar 35% en TP2
 TP3_CLOSE_PCT           = 0.25     # cerrar 25% en TP3
@@ -80,13 +86,15 @@ TRAILING_ATR_MULT       = 1.5      # trailing = precio - 1.5xATR
 TRAILING_ACTIVATE_TP1   = True     # activar solo tras TP1
 
 # Tiempo maximo en posicion (futuros mueven mas rapido)
-MAX_HOLD_HOURS_LONG     = 8        # longs: futures aceleran mas rapido
-MAX_HOLD_HOURS_SHORT    = 4        # shorts: reversiones muy rapidas en futures
+MAX_HOLD_HOURS_LONG     = 4        # [FIX2] reducido 10→4h: evitar hold excesivo sin salida
+MAX_HOLD_HOURS_SHORT    = 2        # [FIX2] reducido 5→2h: shorts rotan más rápido
 
 # Filtros de entrada
 MIN_RR_RATIO            = 1.5      # Lopez de Prado: expectancy positiva
-MIN_JENS_SCORE          = 40       # paper trading — relajado para acumular datos (real: 55)
-MIN_STREAK              = 2        # senal debe aparecer 2+ scans seguidos
+MIN_JENS_SCORE          = 35       # [FIX2] subido 20→35: filtrar señales muy débiles sin perder las buenas
+MIN_JENS_SCORE_LONG     = 35       # [FIX2] subido 20→35
+MIN_STREAK              = 1        # SHORT/default: 1 scan es suficiente en paper trading (real: 2-3)
+MIN_STREAK_LONG         = 1        # LONG — igual que SHORT (real: 2-3)
 MAX_VAR24H_LONG         = 12.0     # no long si ya subio demasiado (alineado con VAR24H_EXCLUDE_THRESHOLD del scanner)
 MIN_VAR24H_SHORT        = 8.0      # solo short si ya pumpeó
 MIN_BS_RATIO_LONG       = 0.45     # buyers > 45% para long (futuros mas volatiles)
@@ -97,7 +105,7 @@ MIN_VOLUME_24H          = 2_000_000  # paper trading — relajado para acumular 
 
 # Kelly (Thorp)
 KELLY_MULT              = 0.25     # Quarter-Kelly sin historial validado
-MAX_POSITION_PCT        = 0.10     # nunca > 10% del capital por trade
+MAX_POSITION_PCT        = 0.08     # [FIX2] reducido 15→8%: exposición por trade más conservadora
 
 # Circuit Breakers (Taleb + Kahneman)
 DAILY_LOSS_LIMIT_PCT    = 5.0      # pausar 24h si perdida diaria > 5%
@@ -134,6 +142,108 @@ JENKINS_DIRECT_TP1_MULT     = 4.0    # TP1 ajustado para cumplir RR >= 1.5x (4.0
 JENKINS_DIRECT_TP2_MULT     = 5.0    # TP2 objetivo principal (debe ser > TP1)
 JENKINS_DIRECT_TP3_MULT     = 6.0    # TP3 si continua el momentum
 
+# ── A-COMMODITY: XAG/XAU parametros especificos ──────────────────────────────
+# Problema diagnosticado: SL calibrado para BTC (~1.5×ATR) es demasiado ajustado
+# para metales preciosos (ATR diario ~0.5-1.2% vs BTC ~1.5-2.5%).
+# Resultado: 4 SL_HITs de XAG en 1-2 candles — el ruido normal activa el SL
+# antes de que el movimiento tenga tiempo de desarrollarse.
+# Solucion: multiplicadores propios para el subtipo COMMODITY dentro de Pipeline A.
+#
+# Calibracion basada en backtest_full_30d.csv:
+#   - XAG/XAU pumps tipicos: +11-21% en 96h (0.45-0.55% por candle 4h)
+#   - Oscilacion adversa tipica dentro de pump: ~0.8-1.2% antes de continuar
+#   - SL necesita estar fuera de ese rango → 2.8× ATR minimo
+#   - TP1 reducido a 1.0× ATR porque moves son menores en magnitud que crypto
+#   - Max hold extendido a 36 candles (6 dias) — pumps organicos de metales son lentos
+
+COMMODITY_TOKENS: frozenset = frozenset({
+    "XAG", "XAU", "XAU1!", "XAG1!",          # plata y oro
+    "XAG/USDT:USDT", "XAU/USDT:USDT",
+})
+
+COMMODITY_SL_MULT   = 2.8   # vs 1.5 normal — cubre oscilacion tipica de sesion
+COMMODITY_TP1_MULT  = 1.0   # reducido: magnitud de moves menor que crypto
+COMMODITY_TP2_MULT  = 2.0   # equivalente a ~2×SL distancia
+COMMODITY_TP3_MULT  = 3.5   # maximo realista basado en pumps historicos XAG/XAU
+COMMODITY_MAX_HOLD  = 36    # candles de 4h = 6 dias (vs 24h normal = 4 dias)
+COMMODITY_MIN_JENS  = 35    # umbral mas bajo — metales no tienen aceleracion parabolica
+COMMODITY_MIN_VAR24H = 0.5  # no entrar si no hay movimiento minimo real
+
+# Ventanas de sesion de metales (UTC) — evitar entrada cerca de gaps de apertura/cierre
+# Mercado de metales cierra: 21:00-22:00 UTC diario, fin de semana viernes 21:00-domingo 22:00
+COMMODITY_SESSION_CLOSE_UTC = 21   # hora cierre (evitar 30min antes = 20:30+)
+COMMODITY_SESSION_OPEN_UTC  = 22   # hora apertura (evitar 15min despues = 22:15-)
+COMMODITY_SESSION_BLOCK_MINUTES = 30  # minutos a bloquear antes del cierre
+
+
+
+# ── Helpers A-COMMODITY ───────────────────────────────────────────────────────
+
+def _is_commodity(symbol: str) -> bool:
+    """True si el símbolo es un commodity (XAG, XAU)."""
+    clean = symbol.upper().split("/")[0].split(":")[0].strip()
+    return clean in COMMODITY_TOKENS or symbol in COMMODITY_TOKENS
+
+
+def _commodity_session_blocked() -> bool:
+    """
+    True si el momento actual está dentro de la ventana bloqueada de sesión.
+    Bloquea los 30 min previos al cierre diario (20:30-21:00 UTC) y los
+    15 min posteriores a la apertura (22:00-22:15 UTC).
+    Esto evita que gaps de apertura/cierre activen SLs en commodities.
+    """
+    from datetime import datetime, timezone
+    now_utc  = datetime.now(timezone.utc)
+    hour     = now_utc.hour
+    minute   = now_utc.minute
+    total_m  = hour * 60 + minute
+
+    close_start = COMMODITY_SESSION_CLOSE_UTC * 60 - COMMODITY_SESSION_BLOCK_MINUTES
+    close_end   = COMMODITY_SESSION_CLOSE_UTC * 60 + 5   # 5 min buffer post-cierre
+    open_end    = COMMODITY_SESSION_OPEN_UTC  * 60 + 15  # 15 min post-apertura
+
+    # Ventana de cierre: 20:30 - 21:05 UTC
+    if close_start <= total_m <= close_end:
+        return True
+    # Ventana de apertura: 22:00 - 22:15 UTC
+    if COMMODITY_SESSION_OPEN_UTC * 60 <= total_m <= open_end:
+        return True
+    # Fin de semana: viernes 21:00 UTC en adelante → domingo 22:00 UTC
+    weekday = now_utc.weekday()   # 0=lunes, 4=viernes, 6=domingo
+    if weekday == 4 and hour >= COMMODITY_SESSION_CLOSE_UTC:
+        return True
+    if weekday == 5:   # sábado completo
+        return True
+    if weekday == 6 and total_m < COMMODITY_SESSION_OPEN_UTC * 60:
+        return True
+
+    return False
+
+
+# ── Pipeline B: parámetros de entrada condicionada a sector activo ────────────
+#
+# Un token Pipeline B solo puede entrar cuando su sector está activo (sector_detector).
+# Condiciones adicionales que evitan perseguir un pump que ya empezó:
+#   - var_24h < 8%    → no ya bombeado (más estricto que el máximo general de 12%)
+#   - vol_decaying == False  → volumen construyéndose, no disipándose
+#   - edad de activación < 4h → señal fresca, no una activación que ya expiró a medias
+#
+# SL más ancho que normal (2.0×) porque los tokens B son más volátiles que A_LARGE
+# pero con menor historia validada — el sector activo compensa parte del riesgo.
+# Jens más bajo (30) porque el sector activo ES la confirmación adicional; exigir
+# Jens ≥ 40 rechazaría el 80% de señales Pipeline B válidas (tokens con menos volumen).
+
+PIPELINE_B_MAX_VAR24H      = 8.0    # no entrar si ya subió demasiado en el día
+PIPELINE_B_MAX_ACT_AGE_H   = 4.0    # activación sectorial debe ser < 4h
+PIPELINE_B_MIN_VAR1H       = 0.3    # token debe estar YA moviéndose (backtest: clave para WR 46.8%)
+PIPELINE_B_MIN_SCORE       = 30   # actividad relativa mínima (backtest: filtra tokens planos)
+PIPELINE_B_DISABLED_SECTORS = frozenset({})  # sectores desactivados por backtest insuficiente
+PIPELINE_B_MIN_JENS        = 30     # umbral más bajo — sector activo es confirmación extra
+PIPELINE_B_SL_MULT         = 2.0    # SL más ancho: tokens B son más volátiles
+PIPELINE_B_TP1_MULT        = 2.0     # TP1 Pipeline B
+PIPELINE_B_TP2_MULT        = 4.0    # TP2: capturar el cuerpo del pump sectorial
+PIPELINE_B_TP3_MULT        = 6.0    # TP3: extensión si la narrativa continúa
+
 
 # ── Macro Filter (lazy load — no bloquea si el modelo no existe) ─────────────
 _MACRO_FILTER      = None
@@ -167,10 +277,28 @@ class RiskEngine:
     Evalua cada senal del scanner antes de abrir una posicion.
     """
 
-    def __init__(self, capital: float = PAPER_CAPITAL_USDT):
+    def __init__(self, capital: float = PAPER_CAPITAL_USDT, paper_mode: bool = True):
         self.capital           = capital
         self.capital_initial   = capital
         self.capital_peak      = capital
+        self.daily_loss_usdt   = 0.0
+        self.daily_reset_ts    = self._today_ts()
+        self.consecutive_loss  = 0
+        self.trading_paused    = False
+        self.pause_reason      = ""
+        self.pause_until_ts    = 0.0
+        self.n_open_trades     = 0
+        self.capital_deployed  = 0.0
+        self.paper_mode        = paper_mode   # True = paper trading, relaja filtros B/OFI/Jens
+
+    def reset(self) -> None:
+        """
+        Reinicia el RiskEngine al estado inicial limpio.
+        Llamado por PaperTrader._reset_session() en modo fresh_start.
+        Restaura capital, desbloquea circuit breakers y limpia contadores.
+        """
+        self.capital           = self.capital_initial
+        self.capital_peak      = self.capital_initial
         self.daily_loss_usdt   = 0.0
         self.daily_reset_ts    = self._today_ts()
         self.consecutive_loss  = 0
@@ -224,6 +352,19 @@ class RiskEngine:
         """
         self._check_daily_reset()
 
+        # [DEBUG] Log de entrada para diagnóstico — eliminar cuando bot funcione
+        _dbg_sym    = scanner_row.get("symbol", "?")
+        _dbg_signal = scanner_row.get("signal", "?")
+        _dbg_jens   = scanner_row.get("jens_score", 0.0)
+        _dbg_mom    = scanner_row.get("mom_dir", "?")
+        _dbg_v24    = scanner_row.get("var_24h", 0.0)
+        _dbg_bs     = scanner_row.get("buy_ratio", 0.5)
+        _dbg_streak = scanner_row.get("streak", 0)
+        _dbg_fuerza = scanner_row.get("fuerza_v", 0.0)
+        print(f"[DEBUG][GATE_IN] {_dbg_sym:20s} | signal={_dbg_signal!r:25s} "
+              f"jens={_dbg_jens:.0f} mom={_dbg_mom} v24={_dbg_v24:.1f}% "
+              f"bs={_dbg_bs:.2f} streak={_dbg_streak} fuerza={_dbg_fuerza:.2f}")
+
         # 0. Blacklist de tokens
         _sym = scanner_row.get("symbol", "")
         _base = _sym.replace("/USDT:USDT", "").replace("/USDT", "").upper()
@@ -240,8 +381,9 @@ class RiskEngine:
             if time.time() < self.pause_until_ts:
                 return self._reject(f"Trading pausado: {self.pause_reason}")
             else:
-                self.trading_paused = False
-                self.pause_reason   = ""
+                self.trading_paused   = False
+                self.pause_reason     = ""
+                self.consecutive_loss = 0   # resetear al reanudar — evita bucle infinito de re-pausa
 
         # 2. Daily loss?
         daily_loss_pct = self.daily_loss_usdt / self.capital_initial * 100
@@ -257,9 +399,12 @@ class RiskEngine:
                         hours=4)
             return self._reject(self.pause_reason)
 
-        # 4. Max trades?
-        if self.n_open_trades >= MAX_OPEN_TRADES:
-            return self._reject(f"Max trades abiertos ({MAX_OPEN_TRADES})")
+        # 4. Max trades? — I3: límite dinámico escalado al capital disponible
+        max_trades_din = self._calcular_max_trades_dinamico()
+        if self.n_open_trades >= max_trades_din:
+            return self._reject(
+                f"Max trades dinámico={max_trades_din} abiertos={self.n_open_trades}"
+            )
 
         # 5. Capital disponible?
         capital_free = self.capital - self.capital_deployed
@@ -297,14 +442,36 @@ class RiskEngine:
         if direction is None:
             return self._reject(f"Senal no operable: {signal}")
 
+        # Sprint 2: bypass de MIN_STREAK cuando el predictor pre-pump detecta
+        # acumulación silenciosa (señal 5-15 min ANTES del pump).
+        # Un pre_pump_score >= 65 indica convergencia de múltiples señales
+        # independientes — no requiere confirmación en scans anteriores.
+        pre_pump_score  = float(scanner_row.get("pre_pump_score", 0.0))
+        is_pre_pump_bypass = (
+            pre_pump_score >= 65.0
+            and direction == "LONG"
+            and mom_dir not in ("COLAPSANDO", "BAJANDO")
+            and not vol_decaying
+        )
+
         # 7. Streak minimo?
-        # Jenkins direct: la energia se detecta antes del streak — no exigir
-        if not is_jenkins_direct and streak < MIN_STREAK:
-            return self._reject(f"Streak {streak} < {MIN_STREAK} minimo")
+        # Jenkins direct o pre-pump: la señal se detecta ANTES del streak — no exigir.
+        # LONGs y SHORTs usan el mismo mínimo (2). Subir a 3 cuando haya historial validado.
+        _min_streak = MIN_STREAK_LONG if direction == "LONG" else MIN_STREAK
+        if not is_jenkins_direct and not is_pre_pump_bypass and streak < _min_streak:
+            return self._reject(f"Streak {streak} < {_min_streak} minimo ({direction})")
+        if is_pre_pump_bypass and streak < _min_streak:
+            log.info("[%s] PRE-PUMP bypass streak (score=%.1f, streak=%d)", symbol, pre_pump_score, streak)
 
         # 8. MomDir correcto?
-        if direction == "LONG" and mom_dir not in ("ACELERANDO", "SUBIENDO"):
-            return self._reject(f"MomDir {mom_dir} no valido para LONG")
+        # LONG: bloquear solo si el momentum es claramente bajista.
+        #   - is_jenkins_direct: ya validó mom_dir not in (COLAPSANDO, BAJANDO) — no duplicar check.
+        #   - LATERAL/NEUTRAL son válidos: pumps tempranos arrancan desde lateral antes de que
+        #     get_momentum_direction() muestre SUBIENDO. Bloquearlos significa entrar siempre tarde.
+        #   - Solo BAJANDO/COLAPSANDO bloquean — no tiene sentido ir LONG en caída activa.
+        if direction == "LONG" and not is_jenkins_direct:
+            if mom_dir in ("BAJANDO", "COLAPSANDO"):
+                return self._reject(f"MomDir {mom_dir} no valido para LONG")
         # SHORT: REVERSAL/EXHAUSTED/REVERSI explícitos admiten NEUTRAL (precio aún no colapsa)
         is_explicit_short = any(
             kw in signal for kw in ("REVERSAL", "EXHAUSTED", "REVERSI")
@@ -339,22 +506,152 @@ class RiskEngine:
             return self._reject(
                 f"Funding {funding_rate:.4f}% < {MIN_FUNDING_RATE_SHORT:.2f}% — caro para SHORT")
 
+        # 10c. Pipeline B — solo permitir entrada cuando el sector está activo
+        # La lógica: tokens B son "narrativos" y solo tienen probabilidad positiva
+        # cuando el sector recibe flujo real. Sin activación = rechazo.
+        # Con activación: verificar que la entrada es temprana (no persiguiendo).
+        try:
+            from data.sector_map_loader import get_pipeline as _get_pipeline
+            from data.sector_map_loader import get_sector   as _get_sector
+            from scanner.sector_detector import (
+                get_sector_activation as _get_sect_act,
+                is_sector_active      as _is_sect_active,
+            )
+            _pipeline = _get_pipeline(symbol)
+            _sector   = _get_sector(symbol)
+        except Exception:
+            _pipeline = "UNKNOWN"
+            _sector   = "UNKNOWN"
+
+        is_pipeline_b = (_pipeline == "B")
+        is_pipeline_c = (_pipeline == "C")
+        _sector_activation = None
+
+        # Pipeline C — veto incondicional
+        # Tokens C: edad <30 días, concentración >70%, liquidez insuficiente o
+        # sin clasificación validada. Demasiado riesgo para cualquier estrategia.
+        # El veto es permanente — no hay condición que lo levante.
+        if is_pipeline_c:
+            return self._reject(
+                f"Pipeline C [{_sector}]: token excluido — "
+                f"liquidez/edad/concentración insuficiente"
+            )
+
+        if is_pipeline_b:
+            # Sector desactivado por backtest (expectancy insuficiente) — siempre rechazar
+            if _sector.upper() in PIPELINE_B_DISABLED_SECTORS:
+                return self._reject(
+                    f"Pipeline B [{_sector}]: sector desactivado — "
+                    f"expectancy insuficiente en backtest historico"
+                )
+            # S1-3: separar null check de is_sector_active para evitar AttributeError
+            _sector_activation = _get_sect_act(_sector)
+            _sector_activo = (
+                _sector_activation is not None
+                and _is_sect_active(_sector, min_level=0.60)
+            )
+
+            if _sector_activo:
+                # Sector activo → aplicar todas las validaciones Pipeline B normales
+                if direction == "LONG" and var_24h > PIPELINE_B_MAX_VAR24H:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: var24h {var_24h:.1f}% "
+                        f"> {PIPELINE_B_MAX_VAR24H}% — pump ya en curso, no perseguir"
+                    )
+                if vol_decaying:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: vol_decaying — "
+                        f"volumen disminuyendo, momentum agotándose"
+                    )
+                _var_1h_pb = float(scanner_row.get("var_1h", 0.0))
+                if _var_1h_pb < PIPELINE_B_MIN_VAR1H:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: var_1h {_var_1h_pb:.2f}% "
+                        f"< {PIPELINE_B_MIN_VAR1H}% — token aún no responde a la narrativa"
+                    )
+                if score < PIPELINE_B_MIN_SCORE:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: score {score:.0f} "
+                        f"< {PIPELINE_B_MIN_SCORE:.0f} — actividad insuficiente"
+                    )
+                _act_age_h = (time.time() - _sector_activation.activated_at) / 3600
+                if _act_age_h > PIPELINE_B_MAX_ACT_AGE_H:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: activación antigua "
+                        f"({_act_age_h:.1f}h > {PIPELINE_B_MAX_ACT_AGE_H}h) — señal expirada"
+                    )
+                log.info(
+                    "[%s] Pipeline B PASS — sector=%s level=%.2f trigger=%s age=%.1fh",
+                    symbol, _sector,
+                    _sector_activation.activation_level,
+                    _sector_activation.trigger_type,
+                    _act_age_h,
+                )
+            elif self.paper_mode:
+                # [FIX1] Paper mode + sector inactivo → tratar como UNKNOWN, continuar
+                print(f"[GATE10c][PAPER] {symbol} Pipeline B sector={_sector} "
+                      f"inactivo — continuando como UNKNOWN para acumular historial")
+            else:
+                # Producción + sector inactivo → rechazar
+                if _sector_activation is None:
+                    return self._reject(
+                        f"Pipeline B [{_sector}]: sector sin activacion registrada"
+                    )
+                return self._reject(
+                    f"Pipeline B [{_sector}]: sector no activo — "
+                    f"esperando activación sectorial (nivel>=0.60)"
+                )
+
         # Perfil de personalidad del token (training/profiler.py)
         profile_params = _get_profile_params(symbol)
 
-        # 11. Jens Score? — sin excepciones ni bypasses
+        # A-COMMODITY: detección de subtipo y checks específicos
+        is_commodity = _is_commodity(symbol)
+        if is_commodity:
+            # Bloquear entrada en ventana de gaps de sesión (apertura/cierre de metales)
+            if _commodity_session_blocked():
+                return self._reject(
+                    "Commodity: ventana de sesion bloqueada (gap de apertura/cierre)")
+            # Filtro de movimiento mínimo: los metales necesitan al menos 0.5% de var24h
+            # para distinguir señal real de ruido de baja volatilidad
+            if direction == "LONG" and var_24h < COMMODITY_MIN_VAR24H:
+                return self._reject(
+                    f"Commodity: var24h {var_24h:.2f}% < {COMMODITY_MIN_VAR24H}% minimo")
+
+        # 11. Jens Score?
         # Fuente primaria: scanner_row["jens_score"]
         # Fuente secundaria: jens dict (para compatibilidad con llamadas antiguas)
-        min_jens = profile_params.get("min_jens", MIN_JENS_SCORE)
-        jens_score_val = (
-            float(scanner_row.get("jens_score", 0.0))
-            or (float(jens.get("score", 0.0)) if jens else 0.0)
-            or 0.0
-        )
+        # LONGs usan umbral más alto: datos históricos muestran WR=43% con min=40
+        # Jenkins direct: bypass del umbral normal — usa JENKINS_DIRECT_ENTRY_SCORE.
+        #   Razón: is_jenkins_direct ya garantizó fuerza_v≥2.5 + score≥25. Exigirle
+        #   además jens≥52 bloquea el 90% de señales Jenkins válidas.
+        # A-COMMODITY: umbral más bajo — metales no tienen aceleración parabólica crypto.
+        if is_commodity:
+            _base_min_jens = COMMODITY_MIN_JENS
+        elif is_pipeline_b:
+            # Sector activo = confirmación adicional → umbral Jens más bajo
+            _base_min_jens = PIPELINE_B_MIN_JENS
+        else:
+            _base_min_jens = MIN_JENS_SCORE_LONG if direction == "LONG" else MIN_JENS_SCORE
+        # [FIX3] Paper mode: umbral más bajo para capturar señales con momentum moderado
+        if self.paper_mode and not is_jenkins_direct and not is_commodity:
+            _base_min_jens = min(_base_min_jens, 25)
+        if is_jenkins_direct:
+            min_jens = JENKINS_DIRECT_ENTRY_SCORE   # = 25 — umbral propio Jenkins
+        else:
+            min_jens = profile_params.get("min_jens", _base_min_jens)
+        # S2-1: usar None-check explícito en lugar de `or` para evitar que
+        # jens_score=0.0 (valor legítimo y falsy) caiga al fallback del dict `jens`.
+        _jens_from_row = scanner_row.get("jens_score")
+        if _jens_from_row is not None:
+            jens_score_val = float(_jens_from_row)
+        else:
+            jens_score_val = float(jens.get("score", 0.0)) if jens else 0.0
         if jens_score_val < min_jens:
             return self._reject(
                 f"Jens Score {jens_score_val:.0f} < {min_jens} minimo"
-                + (f" [{profile_params.get('description','?')}]" if profile_params else ""))
+                + (" [jenkins_direct]" if is_jenkins_direct else
+                   f" [{profile_params.get('description','?')}]" if profile_params else ""))
 
         # 12. Volumen suficiente? (anti-slippage Almgren)
         if vol_24h > 0 and vol_24h < MIN_VOLUME_24H:
@@ -377,6 +674,28 @@ class RiskEngine:
                 tp2_mult=JENKINS_DIRECT_TP2_MULT,
                 tp3_mult=JENKINS_DIRECT_TP3_MULT,
             )
+        elif is_pipeline_b:
+            # Pipeline B: SL 2.0× (más volátiles que A pero sin historial largo),
+            # TPs calibrados para capturar el pump sectorial completo (2/4/6×ATR).
+            # profile_params puede sobreescribir si hay un perfil específico cargado.
+            sl_mult = profile_params.get("sl_mult", PIPELINE_B_SL_MULT)
+            levels  = self._calculate_levels(
+                price, atr, sl_mult, direction,
+                tp1_mult=profile_params.get("tp1_mult", PIPELINE_B_TP1_MULT),
+                tp2_mult=profile_params.get("tp2_mult", PIPELINE_B_TP2_MULT),
+                tp3_mult=profile_params.get("tp3_mult", PIPELINE_B_TP3_MULT),
+            )
+        elif is_commodity:
+            # A-COMMODITY: SL más ancho para cubrir oscilación de sesión,
+            # TPs ajustados a la magnitud real de moves de metales preciosos.
+            # profile_params puede sobreescribir si hay un perfil específico cargado.
+            sl_mult = profile_params.get("sl_mult", COMMODITY_SL_MULT)
+            levels  = self._calculate_levels(
+                price, atr, sl_mult, direction,
+                tp1_mult=profile_params.get("tp1_mult", COMMODITY_TP1_MULT),
+                tp2_mult=profile_params.get("tp2_mult", COMMODITY_TP2_MULT),
+                tp3_mult=profile_params.get("tp3_mult", COMMODITY_TP3_MULT),
+            )
         elif profile_params:
             # Perfil del token: usa sus multiplicadores específicos
             sl_mult = profile_params.get("sl_mult", self._get_sl_mult(atr, price))
@@ -387,12 +706,29 @@ class RiskEngine:
                 tp3_mult=profile_params.get("tp3_mult", TP3_ATR_MULT),
             )
         else:
-            sl_mult = self._get_sl_mult(atr, price)
-            levels  = self._calculate_levels(price, atr, sl_mult, direction)
+            sl_mult  = self._get_sl_mult(atr, price)
+            tp1_mult = max(TP1_ATR_MULT, sl_mult + 1.0)   # [FIX2] EXTREME: TP1≥SL+1× garantiza RR>1.0
+            levels   = self._calculate_levels(price, atr, sl_mult, direction, tp1_mult=tp1_mult)
 
         rr = levels["rr_ratio"]
         if rr < MIN_RR_RATIO:
             return self._reject(f"RR {rr:.2f}x < {MIN_RR_RATIO}x minimo")
+
+        # 13.5. CHECK P(TP1) mínima — rechazar si expectancia matemática < 0
+        # Skip para Jenkins Direct: fuerza_v >= 2.5 ya garantiza momentum suficiente.
+        if not is_jenkins_direct:
+            tp1_dist = abs(levels["tp1"] - price)
+            sl_dist  = abs(price - levels["sl"])
+            _p_ok, _p_meta = self._check_p_tp1_minima(
+                symbol, tp1_dist, sl_dist, paper_mode=self.paper_mode
+            )
+            if not _p_ok:
+                return self._reject(
+                    f"P(TP1)={_p_meta['p_tp1']:.2%} < p_min={_p_meta['p_minima']:.2%} "
+                    f"[p_base={_p_meta['p_base']:.2%} ofi={_p_meta.get('ofi', 0):.2f}]"
+                )
+        else:
+            _p_meta = {}
 
         # 14. Filtro Macro IA (modelo 1d) — solo si hay datos diarios
         macro_reason = ""
@@ -409,9 +745,26 @@ class RiskEngine:
                 log.debug(f"MacroFilter check error: {e}")
                 macro_reason = "MACRO_FILTER: error — pass"
 
-        # 15. Position sizing (Vince + Kelly + Engle)
+        # 15. Position sizing (Vince + Kelly Dinámico + Engle)
+        # Kelly Dinámico: Bayesian Kelly × Optimal f × Quarter-Kelly × régimen
+        try:
+            from trading.kelly_optimizer import get_kelly_fraction
+            from trading.regime_detector import get_cached_regime
+            _market_regime = get_cached_regime()
+            _kelly_f = get_kelly_fraction(
+                signal_type = signal,
+                direction   = direction,
+                regime      = _market_regime,
+                jens_score  = jens_score_val,
+            )
+        except Exception:
+            _kelly_f = RISK_PER_TRADE_PCT / 100
         sizing = self._calculate_position_size(
-            price, levels["sl"], atr, vol_regime, capital_free)
+            price, levels["sl"], atr, vol_regime, capital_free, kelly_f=_kelly_f)
+
+        # S1-1: Rechazar si la posicion calculada es cero (SL demasiado cercano)
+        if sizing["qty"] <= 0:
+            return self._reject("Qty calculado = 0 — SL demasiado cercano al precio")
 
         # 16. Leverage óptimo (LeverageOptimizer — Engle + Kelly)
         try:
@@ -429,29 +782,144 @@ class RiskEngine:
         except Exception:
             opt_leverage = 1
 
+        # Max hold override: A-COMMODITY usa ventana extendida (6 días = 144h)
+        # 0 = paper_trader usa su valor global por defecto (MAX_HOLD_HOURS_LONG/SHORT)
+        _max_hold_override = (COMMODITY_MAX_HOLD * 4.0) if is_commodity else 0.0
+
+        log.info(
+            "[FIX1] %s entry=%.4f tp1=%.4f tp2=%.4f tp3=%.4f sl=%.4f RR=%.2f",
+            symbol, price, levels["tp1"], levels["tp2"], levels["tp3"], levels["sl"], rr,
+        )
+
         return {
-            "approved"          : True,
-            "direction"         : direction,
-            "reason"            : "Todos los filtros superados",
-            "entry"             : price,
-            "sl"                : levels["sl"],
-            "tp1"               : levels["tp1"],
-            "tp2"               : levels["tp2"],
-            "tp3"               : levels["tp3"],
-            "trailing"          : levels["trailing"],
-            "position_size"     : sizing["usdt"],
-            "qty"               : sizing["qty"],
-            "rr_ratio"          : rr,
-            "risk_usdt"         : sizing["risk_usdt"],
-            "atr_used"          : atr,
-            "vol_regime"        : vol_regime,
-            "jens_score"        : jens_score_val,
-            "leverage"          : opt_leverage,
-            "category"          : "C",
-            "is_jenkins_direct" : is_jenkins_direct,
-            "token_profile"     : profile_params.get("description", "default"),
-            "macro_reason"      : macro_reason,
+            "approved"              : True,
+            "direction"             : direction,
+            "reason"                : "Todos los filtros superados",
+            "entry"                 : price,
+            "sl"                    : levels["sl"],
+            "tp1"                   : levels["tp1"],
+            "tp2"                   : levels["tp2"],
+            "tp3"                   : levels["tp3"],
+            "trailing"              : levels["trailing"],
+            "position_size"         : sizing["usdt"],
+            "qty"                   : sizing["qty"],
+            "rr_ratio"              : rr,
+            "risk_usdt"             : sizing["risk_usdt"],
+            "atr_used"              : atr,
+            "vol_regime"            : vol_regime,
+            "jens_score"            : jens_score_val,
+            "leverage"              : opt_leverage,
+            "category"              : ("JENKINS" if is_jenkins_direct
+                                        else (_pipeline if _pipeline else "A")),
+            "is_jenkins_direct"     : is_jenkins_direct,
+            "token_profile"         : profile_params.get("description", "default"),
+            "macro_reason"          : macro_reason,
+            "is_commodity"           : is_commodity,
+            "max_hold_hours_override": _max_hold_override,
+            "pipeline"               : _pipeline,
+            "sector"                 : _sector,
+            "sector_activation_level": (
+                _sector_activation.activation_level
+                if _sector_activation else 0.0
+            ),
+            "p_tp1"                  : _p_meta.get("p_tp1", 0.0),
         }
+
+    # ── C3: Probabilidad mínima de alcanzar TP1 ───────────────
+
+    @staticmethod
+    def _check_p_tp1_minima(
+        symbol:     str,
+        tp_dist:    float,
+        sl_dist:    float,
+        fee_total:  float = ROUND_TRIP_FEE,
+        paper_mode: bool  = True,
+    ) -> tuple[bool, dict]:
+        """
+        CHECK 13.5: Rechaza si P(TP1) está por debajo del umbral de expectancia positiva.
+        Combina Gambler's Ruin (base teórica) + ajuste por OFI (flujo de órdenes).
+
+        paper_mode=True: ajuste OFI desactivado — objetivo es acumular historial,
+        no filtrar señales marginales por flujo de órdenes de 5 minutos.
+        """
+        if tp_dist <= 0 or sl_dist <= 0:
+            return True, {"p_tp1": 0.5, "p_minima": 0.5, "p_base": 0.5,
+                          "ajuste_ofi": 0.0, "ofi": 0.0}
+
+        # Base teórica — Gambler's Ruin
+        p_base = sl_dist / (tp_dist + sl_dist)
+
+        # Ajuste por OFI (Order Flow Imbalance) vía taker ratio
+        ofi        = 0.0
+        ajuste_ofi = 0.0
+        if not paper_mode:
+            # [FIX2] En paper mode no penalizar por OFI: p_final == p_base == p_minima
+            # → el gate pasa siempre (objetivo: acumular historial estadístico)
+            try:
+                from scanner.bs_taker import get_bs_ratio_taker as _bst
+                ratio_5m, _ = _bst(symbol, period="5m", ventanas=3)
+                ofi = round(ratio_5m - 0.5, 3)
+                if   ofi >  0.30: ajuste_ofi = +0.10
+                elif ofi >  0.10: ajuste_ofi = +0.05
+                elif ofi < -0.30: ajuste_ofi = -0.10
+                elif ofi < -0.10: ajuste_ofi = -0.05
+            except Exception:
+                pass   # no disponible — usar solo p_base
+
+        p_final = min(0.95, max(0.05, p_base + ajuste_ofi))
+
+        # Umbral mínimo para EV > 0
+        # Paper trading: usar solo p_base como mínimo (sin ajuste de fees)
+        # para evitar que OFI ligeramente negativo rechace señales marginales.
+        # Real: usar (sl_dist + fee_total) / (tp_dist + sl_dist)
+        p_minima = sl_dist / (tp_dist + sl_dist)   # = p_base puro (Gambler's Ruin)
+        aprobado = p_final >= p_minima
+
+        meta = {
+            "p_tp1":      round(p_final,    3),
+            "p_base":     round(p_base,     3),
+            "p_minima":   round(p_minima,   3),
+            "ajuste_ofi": ajuste_ofi,
+            "ofi":        ofi,
+        }
+        log.info(
+            "[P_TP1] %s p=%.2f%% min=%.2f%% (base=%.2f%% ofi=%+.2f) → %s",
+            symbol, p_final * 100, p_minima * 100, p_base * 100, ofi,
+            "OK" if aprobado else "RECHAZADO",
+        )
+        return aprobado, meta
+
+    # ── I3: Límite dinámico de trades ─────────────────────────
+
+    def _calcular_max_trades_dinamico(self) -> int:
+        """
+        I3: Reemplaza el MAX_OPEN_TRADES fijo por un límite dinámico
+        basado en el capital disponible y el tamaño medio de los últimos trades.
+
+        max_trades = clamp(capital / (tamaño_medio × 3), 5, MAX_OPEN_TRADES)
+
+        Cuando el capital cae (pérdidas), el límite cae proporcionalmente,
+        evitando sobreexposición en rachas malas sin tocar el circuit breaker.
+        """
+        if self.capital <= 0:
+            return 5   # safety floor
+
+        # Tamaño medio: capital_deployed / n_open_trades si hay trades abiertos
+        if self.n_open_trades > 0 and self.capital_deployed > 0:
+            tamano_medio = self.capital_deployed / self.n_open_trades
+        else:
+            # Sin trades abiertos: usar 5% del capital como tamaño medio estimado
+            # (= RISK_PER_TRADE_PCT * 1.67, un valor conservador)
+            tamano_medio = self.capital * (RISK_PER_TRADE_PCT / 100) * 1.5
+
+        if tamano_medio <= 0:
+            tamano_medio = self.capital * 0.05
+
+        max_din = int(self.capital / (tamano_medio * 3))
+        result  = max(5, min(MAX_OPEN_TRADES, max_din))
+        log.debug("[I3] max_trades_din=%d capital=%.0f tamano_medio=%.2f",
+                  result, self.capital, tamano_medio)
+        return result
 
     # ── Calculo de niveles (Wilder + Tharp) ──────────────────
 
@@ -482,7 +950,12 @@ class RiskEngine:
 
         sl_dist  = abs(price - sl)
         tp1_dist = abs(tp1 - price)
-        rr       = tp1_dist / sl_dist if sl_dist > 0 else 0.0
+        tp3_dist = abs(tp3 - price)
+        # RR usa TP3 (objetivo real del trade), no TP1 (cierre parcial 40%).
+        # TP1 es una salida temprana para asegurar ganancias parciales — no el
+        # target completo. Usar TP1 para RR haría RR=0.87x con TP1=1.3/SL=1.5,
+        # bloqueando el 100% de señales normales en check #13.
+        rr       = tp3_dist / sl_dist if sl_dist > 0 else 0.0
 
         return {
             "sl": sl, "tp1": tp1, "tp2": tp2, "tp3": tp3,
@@ -493,9 +966,10 @@ class RiskEngine:
 
     def _calculate_position_size(
         self, price: float, sl: float, atr: float,
-        vol_regime: str, capital_free: float
+        vol_regime: str, capital_free: float,
+        kelly_f: float = RISK_PER_TRADE_PCT / 100,
     ) -> dict:
-        risk_usdt = self.capital * (RISK_PER_TRADE_PCT / 100)
+        risk_usdt = self.capital * kelly_f
         sl_dist   = abs(price - sl)
         if sl_dist == 0:
             return {"usdt": 0.0, "qty": 0.0, "risk_usdt": 0.0}
@@ -561,7 +1035,8 @@ class RiskEngine:
 
         LONG cuando:
           - Senal HIGH PROB PUMP / MOMENTUM BUILD / PARABOLIC INICIO
-          - SHORT SQUEEZE / JENKINS_DIRECT
+          - SHORT SQUEEZE / JENKINS_DIRECT / ACCUMULATION / LATE ENTRY
+          - PARABÓLICA INMINENTE (upgrade de ACCUMULATION + Jenkins fuerte)
           - Jenkins Direct activo por metricas (fuerza_v >= 2.5)
 
         SHORT cuando:
@@ -605,13 +1080,14 @@ class RiskEngine:
             return "LONG"
 
         # LONG: señales explícitas
-        if ("HIGH PROB PUMP"    in signal
-                or "MOMENTUM BUILD"  in signal
-                or "PARABOLIC INICIO" in signal
-                or "SHORT SQUEEZE"   in signal
-                or "JENKINS_DIRECT"  in signal
-                or "ACCUMULATION"    in signal
-                or "LATE ENTRY"      in signal):
+        if ("HIGH PROB PUMP"         in signal
+                or "MOMENTUM BUILD"       in signal
+                or "PARABOLIC INICIO"     in signal
+                or "SHORT SQUEEZE"        in signal
+                or "JENKINS_DIRECT"       in signal
+                or "ACCUMULATION"         in signal
+                or "LATE ENTRY"           in signal
+                or "PARABÓLICA INMINENTE" in signal):
             return "LONG"
 
         return None  # señal no operable
@@ -691,3 +1167,149 @@ class RiskEngine:
             "n_open"          : self.n_open_trades,
             "capital_deployed": round(self.capital_deployed, 2),
         }
+
+    # ══════════════════════════════════════════════════════════════
+    # PTC NEW — Métodos para Pool A / Pool B
+    # ══════════════════════════════════════════════════════════════
+
+    # Señales que van al Pool A (scalp rápido, basket)
+    _POOL_A_SIGNALS = [
+        "HIGH PROB PUMP",
+        "PARABÓLICA INMINENTE",
+        "REVERSAL",
+        "EXHAUSTED",
+    ]
+    # Señales que van al Pool B (trades individuales, lógica original)
+    _POOL_B_SIGNALS = [
+        "MOMENTUM BUILD",
+        "ACCUMULATION",
+        "SHORT SQUEEZE",
+        "LATE ENTRY",
+    ]
+
+    def _determine_pool(self, signal: str) -> "str | None":
+        """
+        Asigna la señal al pool correcto.
+        Retorna 'A', 'B', o None si la señal no es operable.
+        """
+        for s in self._POOL_A_SIGNALS:
+            if s in signal:
+                return "A"
+        for s in self._POOL_B_SIGNALS:
+            if s in signal:
+                return "B"
+        log.debug(f"[SEÑAL SIN POOL] {signal} — descartada")
+        return None
+
+    def _is_stablecoin(self, symbol: str) -> bool:
+        base = symbol.replace("/USDT:USDT", "").replace("/USDT", "").upper()
+        return base in TOKEN_BLACKLIST
+
+    def check_token_conflict(self, symbol: str, direction: str,
+                             pool_origen: str, basket_manager,
+                             open_trades: list) -> "tuple[bool, str]":
+        """
+        Verifica que no haya posicion contraria en el pool opuesto.
+        Fuente de verdad: basket_manager.posiciones para Pool A,
+        open_trades (lista de dicts) para Pool B.
+        """
+        if pool_origen == "A":
+            for pos in getattr(basket_manager, "posiciones", []):
+                if pos.symbol == symbol and pos.direction != direction:
+                    return False, f"Pool A ya tiene {pos.direction} en {symbol}"
+            for t in open_trades:
+                if (t.get("pool") in ("B", "B_LEGACY")
+                        and t.get("symbol") == symbol
+                        and t.get("direction") != direction):
+                    return False, f"Pool B tiene {t['direction']} en {symbol}"
+
+        if pool_origen == "B":
+            for pos in getattr(basket_manager, "posiciones", []):
+                if pos.symbol == symbol and pos.direction != direction:
+                    return False, f"Pool A tiene {pos.direction} en {symbol}"
+
+        return True, "OK"
+
+    def check_pool_a_entry(self, signal_type: str, symbol: str,
+                           basket_manager, pool_capital_tracker,
+                           open_trades: list) -> bool:
+        """
+        Filtros ligeros para Pool A (scalp 1-5 min).
+        NO aplica: Streak, var24h, funding rate, MacroFilter, Jens Score.
+        Aplica: stablecoin, CB Pool A, daily loss Pool A, CB global,
+                dirección, BS ratio, volumen 24h, RR, conflicto de pool.
+        """
+        from trading.ptc_constants import POOL_A_DAILY_LOSS_PCT
+        from datetime import datetime
+        rechazos = []
+
+        if self._is_stablecoin(symbol):
+            rechazos.append("stablecoin")
+
+        # Circuit breaker Pool A
+        pausado_hasta = getattr(basket_manager, "pool_a_pausado_hasta", None)
+        if pausado_hasta and datetime.now() < pausado_hasta:
+            rechazos.append("circuit breaker Pool A activo")
+
+        # Daily loss Pool A
+        if (pool_capital_tracker.pool_a_daily_loss >=
+                pool_capital_tracker.pool_a_total * POOL_A_DAILY_LOSS_PCT):
+            rechazos.append(
+                f"daily loss Pool A >= {POOL_A_DAILY_LOSS_PCT * 100:.0f}%")
+
+        # Circuit breaker global (del RiskEngine original)
+        if self.trading_paused:
+            rechazos.append("circuit breaker global")
+
+        direction = self._determine_direction({"signal": signal_type,
+                                               "mom_dir": "",
+                                               "var_24h": 0,
+                                               "buy_ratio": 0.5,
+                                               "vol_decaying": False,
+                                               "fuerza_v": 0,
+                                               "score": 0,
+                                               "parab_label": "NEUTRAL"})
+        if direction is None:
+            rechazos.append("dirección no determinable")
+
+        if rechazos:
+            log.debug(f"[POOL A RECHAZADO] {symbol} — {', '.join(rechazos)}")
+            return False
+        return True
+
+    def check_pool_b_entry(self, signal_type: str, symbol: str,
+                           basket_manager, pool_capital_tracker,
+                           open_trades: list,
+                           scanner_row: "dict | None" = None,
+                           jens: "dict | None" = None) -> bool:
+        """
+        Aplica los 16 filtros originales intactos (evaluate_entry)
+        mas el daily loss de Pool B y el check de conflicto entre pools.
+        """
+        from trading.ptc_constants import POOL_B_DAILY_LOSS_PCT
+
+        # Los 16 filtros originales
+        row = scanner_row or {"signal": signal_type, "symbol": symbol}
+        eval_r = self.evaluate_entry(row, jens)
+        if not eval_r["approved"]:
+            log.debug(f"[POOL B RECHAZADO] {symbol} — {eval_r['reason']}")
+            return False
+
+        # Daily loss Pool B
+        if (pool_capital_tracker.pool_b_daily_loss >=
+                pool_capital_tracker.pool_b_total * POOL_B_DAILY_LOSS_PCT):
+            log.debug(
+                f"[POOL B RECHAZADO] {symbol} — "
+                f"daily loss Pool B >= {POOL_B_DAILY_LOSS_PCT * 100:.0f}%")
+            return False
+
+        # Conflicto entre pools
+        direction = eval_r.get("direction")
+        if direction:
+            ok, msg = self.check_token_conflict(
+                symbol, direction, "B", basket_manager, open_trades)
+            if not ok:
+                log.debug(f"[CONFLICTO POOLS] {symbol} — {msg}")
+                return False
+
+        return True

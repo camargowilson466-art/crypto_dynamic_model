@@ -90,7 +90,7 @@ def _load_paper_trades(path: str = PAPER_TRADES_CSV) -> pd.DataFrame:
     if not os.path.exists(path):
         return pd.DataFrame()
     try:
-        df = pd.read_csv(path, low_memory=False)
+        df = pd.read_csv(path, low_memory=False, on_bad_lines="skip")
         df = df[df["event"] == "CLOSE"].copy()
         df = df[pd.to_numeric(df["entry_price"], errors="coerce") > 0].copy()
         df["source"] = "paper"
@@ -851,6 +851,25 @@ def run_stats_engine(
     ws      = get_winner_stats(df)
     drivers = get_pnl_drivers(df)
 
+    # ── Hold time breakdown por tipo de salida ──
+    def _hold_mean(mask: "pd.Series") -> float:
+        if "hold_hours" not in df.columns:
+            return float("nan")
+        sub = df.loc[mask, "hold_hours"].dropna()
+        sub = sub[sub > 0]
+        return round(float(sub.mean()), 2) if len(sub) > 0 else float("nan")
+
+    _closed_mask = df["pnl_pct"].notna()
+    _exit        = df["exit_reason"].fillna("") if "exit_reason" in df.columns else ""
+
+    hold_stats = {
+        "avg_hold_hours_all" : _hold_mean(_closed_mask),
+        "avg_hold_hours_win" : _hold_mean(_closed_mask & (df["pnl_usdt"] > 0)),
+        "avg_hold_hours_tp1" : _hold_mean(_closed_mask & _exit.str.contains("tp1", case=False, na=False)),
+        "avg_hold_hours_tp"  : _hold_mean(_closed_mask & _exit.str.contains("tp",  case=False, na=False)),
+        "avg_hold_hours_sl"  : _hold_mean(_closed_mask & _exit.str.contains("sl",  case=False, na=False)),
+    }
+
     return {
         "ok"           : True,
         "n_trades"     : gs.get("n_trades", 0),
@@ -863,6 +882,7 @@ def run_stats_engine(
         "health"       : hs,
         "winner_stats" : ws,
         "pnl_drivers"  : drivers,
+        "hold_stats"   : hold_stats,
         "elapsed_s"    : round(time.time() - t0, 2),
         "timestamp"    : time.time(),
     }

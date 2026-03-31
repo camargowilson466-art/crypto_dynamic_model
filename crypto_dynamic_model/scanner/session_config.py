@@ -21,8 +21,9 @@ from rich.table   import Table
 from rich.text    import Text
 from rich         import box
 
-SESSION_CONFIG_FILE = "data/session_config.json"
-MAX_POSITION_PCT    = 10.0   # cada trade usa el 10% del capital (constante del sistema)
+SESSION_CONFIG_FILE      = "data/session_config.json"
+MAX_POSITION_PCT         = 10.0    # cada trade usa el 10% del capital (constante del sistema)
+CAPITAL_WARNING_THRESHOLD = 20_000  # confirmar explícitamente si capital > $20k
 
 
 def ask_session_config() -> dict:
@@ -117,6 +118,18 @@ def _ask_capital(console: Console) -> float:
             if val > 1_000_000:
                 console.print("  [yellow]⚠ Máximo $1,000,000. Ajustando a $1,000,000.[/]")
                 return 1_000_000.0
+            if val >= CAPITAL_WARNING_THRESHOLD:
+                console.print(
+                    f"  [bold red]⚠ ADVERTENCIA: capital ${val:,.0f} es inusualmente alto "
+                    f"para paper trading. Un error de configuración con este capital puede "
+                    f"generar posiciones de ${val * MAX_POSITION_PCT / 100:,.0f} USDT por trade.[/]"
+                )
+                confirm = console.input(
+                    "  [bold]¿Confirmar capital alto? (escribe SI para continuar):[/] "
+                ).strip().upper()
+                if confirm != "SI":
+                    console.print("  [dim]Ingresa el capital nuevamente.[/]")
+                    continue
             return val
         except ValueError:
             console.print("  [red]✗ Valor inválido. Ingresa solo números (ej: 1000)[/]")

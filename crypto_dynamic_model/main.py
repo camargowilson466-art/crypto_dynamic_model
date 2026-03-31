@@ -39,6 +39,9 @@ from scanner.momentum_scanner     import run_scanner
 from scanner.live_mode            import run_live_display, LIVE_MODE_ENABLED
 from trading.risk_engine          import RiskEngine
 from trading.paper_trader         import PaperTrader
+from trading.pool_capital_tracker import PoolCapitalTracker
+from trading.paper_trader         import BasketManager
+from trading.harvest_cycle        import HarvestCycleManager
 
 
 SEP1 = "=" * 58
@@ -457,7 +460,86 @@ def main() -> None:
     print(f"\n  Iniciando scanner de momentum...")
 
     risk_engine  = RiskEngine(capital=1000.0)
-    paper_trader = PaperTrader(risk_engine=risk_engine)
+    paper_trader = PaperTrader(risk_engine=risk_engine, fresh_start=True)
+
+    # ── PTC — Portfolio Trailing Capture ─────────────────────────
+    pool_capital_tracker = PoolCapitalTracker(
+        capital_total=risk_engine.capital,
+        pct_pool_a=0.40,
+        pct_pool_b=0.60,
+    )
+    basket_manager = BasketManager(
+        pool_capital_tracker=pool_capital_tracker,
+        risk_engine=risk_engine,
+    )
+    try:
+        basket_manager.on_startup()   # recovery + migrate_legacy_trades
+    except Exception as _bse:
+        import traceback as _tb2
+        print(f"  [PTC WARNING] on_startup error (non-fatal): {_bse}")
+        print(_tb2.format_exc(limit=3))
+
+    # Thread del monitor de basket — cada 15 s, daemon
+    import threading as _threading
+
+    def _basket_monitor_loop(stop_ev: "_threading.Event") -> None:
+        import logging as _lg
+        _log = _lg.getLogger("ptc.monitor")
+        _errors = 0
+        while not stop_ev.is_set():
+            try:
+                basket_manager.monitor_basket()
+                _errors = 0
+            except Exception as _e:
+                _errors += 1
+                _log.error("monitor_basket error #%d: %s", _errors, _e, exc_info=True)
+            stop_ev.wait(timeout=15)
+
+    _basket_stop = _threading.Event()
+    _basket_thread = _threading.Thread(
+        target=_basket_monitor_loop,
+        args=(_basket_stop,),
+        name="basket_monitor",
+        daemon=True,
+    )
+    _basket_thread.start()
+
+    # ── HARVEST CYCLE — Módulo 8 ──────────────────────────────────
+    try:
+        from trading.harvest_cycle import register_instance as _hc_register
+        harvest_manager = HarvestCycleManager(capital=200.0)
+        _hc_register(harvest_manager)
+        print("  [HARVEST] HarvestCycleManager OK — capital=200 USDT")
+    except Exception as _he:
+        import traceback as _tb
+        _err_txt = f"[HARVEST ERROR] {_he}\n{_tb.format_exc()}"
+        print(_err_txt)
+        try:
+            _fixed = r"C:\Users\camar\Documents\Bots\harvest_error.txt"
+            with open(_fixed, "w") as _f:
+                _f.write(_err_txt)
+        except Exception:
+            pass
+        harvest_manager = None
+
+    def _harvest_loop(stop_ev: "_threading.Event") -> None:
+        import logging as _lg
+        _log_h = _lg.getLogger("harvest.monitor")
+        while not stop_ev.is_set():
+            try:
+                harvest_manager.tick()
+            except Exception as _e:
+                _log_h.error("harvest tick error: %s", _e, exc_info=True)
+            stop_ev.wait(timeout=1)
+
+    _harvest_stop  = _threading.Event()
+    _harvest_thread = _threading.Thread(
+        target=_harvest_loop,
+        args=(_harvest_stop,),
+        name="harvest_monitor",
+        daemon=True,
+    )
+    _harvest_thread.start()
 
     while True:
         # FIX REVERSAL LIVE: run_scanner ahora retorna (results, reversal_extra)
@@ -470,6 +552,8 @@ def main() -> None:
 
         # ── Prompt modo LIVE ────────────────────────────────────
         if LIVE_MODE_ENABLED:
+            from trading.harvest_cycle import get_instance as _hc_chk
+            print(f"  [HARVEST PRE-LIVE] harvest_manager={harvest_manager!r}  singleton={_hc_chk()!r}")
             try:
                 ans = input(
                     "\n  ¿Activar modo LIVE (actualización cada 5s)?  [S/n]: "
@@ -481,7 +565,8 @@ def main() -> None:
                 # para que REZ y otros pumps extremos aparezcan en reversiones
                 run_live_display(exchange, results,
                                  reversal_extra=reversal_extra,
-                                 paper_trader=paper_trader)
+                                 paper_trader=paper_trader,
+                                 basket_manager=basket_manager)
 
         # Menu interactivo post-scan (unico punto de decision del usuario)
         action = post_scan_menu(exchange, results)
@@ -490,6 +575,12 @@ def main() -> None:
             continue
         else:
             break
+
+    # Detener el monitor de basket limpiamente
+    _basket_stop.set()
+    _basket_thread.join(timeout=20)
+    _harvest_stop.set()
+    _harvest_thread.join(timeout=10)
 
 
 if __name__ == "__main__":

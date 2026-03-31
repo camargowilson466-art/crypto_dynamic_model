@@ -61,8 +61,9 @@ PD_AVAILABLE = os.path.isfile(os.path.join(CPD, "analysis", "pattern_scorer.py")
 from data.binance_connector import connect
 from scanner.momentum_scanner import run_scanner
 from scanner.live_mode import LIVE_MODE_ENABLED, run_live_display
-from trading.risk_engine  import RiskEngine
-from trading.paper_trader import PaperTrader
+from trading.risk_engine         import RiskEngine
+from trading.paper_trader        import PaperTrader, BasketManager
+from trading.pool_capital_tracker import PoolCapitalTracker
 
 if PD_AVAILABLE:
     print("  ✅ P&D Detector encontrado")
@@ -90,6 +91,7 @@ class SharedPDState:
         self._watchlist: list[str] = []        # símbolos del ranking del Bot 1 (BTCUSDT, ...)
         self._watchlist_dirty: bool = False
         self._exchange: Any = None    # señal: watchlist cambió desde último get
+        self._pre_pump_data: dict[str, dict] = {}   # Sprint 5: lifecycle bridge
 
     def write_result(self, result: Any) -> None:
         """Llamado desde el thread async del Bot 2."""
@@ -184,6 +186,88 @@ class SharedPDState:
         with self._lock:
             return self._running
 
+    # ------------------------------------------------------------------
+    # Sprint 5: Lifecycle data bridge
+    # ------------------------------------------------------------------
+
+    def update_pre_pump_bulk(self, rows: "list[dict]") -> None:
+        """
+        Bot 1 deposita los pre_pump_score / pre_pump_label del momentum scanner
+        para enriquecer el panel LIFECYCLE.
+
+        rows: lista de dicts con keys:
+            symbol, pre_pump_score, pre_pump_label,
+            cvd_divergence, ask_drain_active,
+            phase_name, var_1h, oi_change_pct, funding_rate,
+            wyckoff_phase, fib_nearest_level,
+            wave_pattern, next_bounce_target, next_bounce_probability
+        """
+        with self._lock:
+            for r in rows:
+                sym = r.get("symbol")
+                if sym:
+                    existing = self._pre_pump_data.get(sym, {})
+                    existing.update(r)
+                    self._pre_pump_data[sym] = existing
+
+    def get_lifecycle_data(self) -> "list[dict]":
+        """
+        Fusiona pre_pump_data (Bot 1) con atributos primitivos de AnalysisResult (Bot 2).
+        Retorna lista de dicts lista para lifecycle_panel.py.
+        """
+        with self._lock:
+            merged: dict[str, dict] = {}
+
+            # Base: pre_pump_data from Bot 1 (momentum_scanner rows)
+            for sym, d in self._pre_pump_data.items():
+                merged[sym] = dict(d)
+
+            # Enrich / overwrite with live Bot 2 AnalysisResult primitives
+            for sym, r in self._results.items():
+                row = merged.setdefault(sym, {"symbol": sym})
+
+                phase_obj  = getattr(r, "phase_result", None)
+                phase_name = getattr(phase_obj, "phase", "UNKNOWN")
+                if hasattr(phase_name, "name"):
+                    phase_name = phase_name.name
+
+                row["symbol"]        = sym
+                row["phase_name"]    = phase_name
+                row["var_1h"]        = float(getattr(r, "price_change_1h", row.get("var_1h", 0.0)))
+                row["oi_change_pct"] = float(getattr(r, "oi_change_pct",  row.get("oi_change_pct", 0.0)))
+                row["funding_rate"]  = float(getattr(r, "funding_rate",   row.get("funding_rate", 0.0)))
+
+                # Post-pump data (if bot 2 already computed it)
+                pp = getattr(r, "post_pump_result", None)
+                if pp is not None:
+                    wyckoff = getattr(pp, "wyckoff", None)
+                    row["wyckoff_phase"] = getattr(wyckoff, "name", "NONE") if wyckoff else "NONE"
+                    fib = getattr(pp, "fibonacci", None)
+                    if fib is not None:
+                        current = row.get("current_price") or 0.0
+                        levels  = getattr(fib, "levels", {})
+                        if levels and current:
+                            nearest = min(levels.values(), key=lambda v: abs(v - current))
+                            row["fib_nearest_level"] = nearest
+
+                # Wave data
+                wv = getattr(r, "wave_sequence", None)
+                if wv is not None:
+                    row["wave_pattern"]            = getattr(wv, "pattern", "INCOMPLETE")
+                    row["next_bounce_target"]      = getattr(wv, "next_bounce_target", None)
+                    row["next_bounce_probability"] = float(getattr(wv, "next_bounce_probability", 0.0))
+
+            # Sort: PRE-PUMP first, then by pre_pump_score desc
+            _label_order = {"PRE-PUMP": 0, "WATCH": 1, "NORMAL": 2}
+            result = sorted(
+                merged.values(),
+                key=lambda d: (
+                    _label_order.get(d.get("pre_pump_label", "NORMAL"), 3),
+                    -float(d.get("pre_pump_score", 0.0)),
+                ),
+            )
+            return result
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PUENTE STATS ENGINE
@@ -236,6 +320,11 @@ def stats_engine_thread(shared: SharedStatsState, interval_s: int = 300) -> None
         return
 
     while shared.running:
+        # Limpiar el trigger ANTES de ejecutar el engine, no después.
+        # Así, si un trade se cierra DURANTE el cálculo, el evento queda
+        # pendiente y la siguiente iteración se ejecuta inmediatamente
+        # en lugar de perderse hasta el siguiente ciclo de 5 min.
+        shared._trigger.clear()
         try:
             result = run_stats_engine()
             shared.write(result)
@@ -244,7 +333,6 @@ def stats_engine_thread(shared: SharedStatsState, interval_s: int = 300) -> None
                           "global": {}, "recs": [], "health": 0})
         # Esperar hasta próximo ciclo o trigger
         shared._trigger.wait(timeout=interval_s)
-        shared._trigger.clear()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -317,11 +405,32 @@ def ai_inference_thread(
     cada `interval_s` segundos usando df_1d (y df_1h si disponible).
     """
     try:
-        from trading.macro_filter import load_macro_filter, MacroFilter
-        mf: MacroFilter = load_macro_filter()
-        shared_ai.set_status("✅ Modelo cargado")
+        from trading.macro_filter import MacroFilter, MODEL_PATH
+        import pickle as _pickle
+        mf = MacroFilter()
+        # Carga manual con diagnóstico explícito — NO usar load_macro_filter() singleton
+        # para evitar que el estado compartido entre threads cause loaded=False silencioso
+        if not MODEL_PATH.exists():
+            shared_ai.set_status(f"🔴 candle_ai.pkl no encontrado en {MODEL_PATH}")
+            return
+        try:
+            with open(MODEL_PATH, "rb") as _f:
+                _data = _pickle.load(_f)
+            if "1d" not in _data.get("models", {}):
+                keys = list(_data.get("models", {}).keys())
+                shared_ai.set_status(f"🔴 pkl sin clave '1d' — claves: {keys}")
+                return
+            mf.model   = _data["models"]["1d"]
+            mf.scaler  = _data["scalers"]["1d"]
+            mf.metrics = _data.get("metrics", {}).get("1d", {})
+            mf.loaded  = True
+            prec = mf.metrics.get("precision_short", 0)
+            shared_ai.set_status(f"✅ Modelo 1d cargado (SHORT prec={prec:.1%})")
+        except Exception as _load_err:
+            shared_ai.set_status(f"🔴 Error cargando pkl: {type(_load_err).__name__}: {_load_err}")
+            return
     except Exception as e:
-        shared_ai.set_status(f"🔴 Error cargando modelo: {e}")
+        shared_ai.set_status(f"🔴 Import error: {type(e).__name__}: {e}")
         return
 
     def _fetch_ohlcv(sym: str, tf: str, limit: int = 100) -> "Any | None":
@@ -337,10 +446,18 @@ def ai_inference_thread(
         except Exception:
             return None
 
+    # Espera inicial corta: da tiempo a run_live_display para llenar _ai_symbols
+    _startup_wait = 0
+    while shared_ai.running and _startup_wait < 15:
+        if get_symbols():
+            break
+        time.sleep(1)
+        _startup_wait += 1
+
     while shared_ai.running:
         symbols = get_symbols()
         if not symbols:
-            time.sleep(interval_s)
+            time.sleep(5)   # reintenta rápido hasta tener símbolos
             continue
 
         new_scores: dict[str, dict] = {}
@@ -385,7 +502,23 @@ def ai_inference_thread(
 
         if new_scores:
             shared_ai.write_scores(new_scores)
-            shared_ai.set_status(f"✅ {n_ok}/{len(symbols[:20])} tokens — {time.strftime('%H:%M:%S')}")
+            # Contar cuántos REALMENTE hicieron inferencia vs. pasaron por defecto
+            real_inferences = sum(
+                1 for sc in new_scores.values()
+                if sc.get("reason", "") != "MACRO_FILTER: desactivado"
+            )
+            if real_inferences > 0:
+                shared_ai.set_status(
+                    f"✅ {real_inferences}/{len(new_scores)} con inferencia ML — {time.strftime('%H:%M:%S')}"
+                )
+            else:
+                shared_ai.set_status(
+                    f"⚠️ Modelo desactivado — todos MACRO_PASS por defecto — {time.strftime('%H:%M:%S')}"
+                )
+        elif symbols:
+            shared_ai.set_status(
+                f"⚠️ 0/{len(symbols[:20])} inferencias — fetch_ohlcv falla? {time.strftime('%H:%M:%S')}"
+            )
 
         time.sleep(interval_s)
 
@@ -417,7 +550,7 @@ def _isolate_bot2_imports() -> dict:
     return saved
 
 
-def _execute_pd_signal(paper_trader: Any, result: Any) -> None:
+def _execute_pd_signal(paper_trader: Any, result: Any, basket_manager: Any = None) -> None:
     """
     BRIDGE FIX: convierte un AnalysisResult del Bot 2 (SHORT_NOW / PREPARE_SHORT)
     en una llamada a paper_trader.process_signal().
@@ -426,12 +559,34 @@ def _execute_pd_signal(paper_trader: Any, result: Any) -> None:
     Usa signal="REVERSAL" para que evaluate_entry omita los checks de streak,
     MomDir y BS ratio (igual que _route_reversal_shorts del Bot 1).
     vol_24h=0.0 omite el check de volumen mínimo — Bot 2 ya filtra tokens inactivos.
+
+    También notifica al BasketManager para proteger posiciones Pool A activas.
     """
     try:
         sym   = getattr(result, "symbol", "")
-        price = float(getattr(result, "current_price", 0.0))
+        # AnalysisResult no tiene 'current_price' — usar entry_price (set only for SHORT_NOW)
+        price = float(getattr(result, "entry_price", None) or 0.0)
         conf  = float(getattr(result, "overall_confidence", 0.0))
-        if price <= 0 or not sym:
+        if not sym:
+            return
+
+        action = getattr(result, "recommended_action", "")
+
+        # notify_pd_detected solo en SHORT_NOW (dump confirmado).
+        # PREPARE_SHORT es una advertencia temprana — activar cooldown Pool A
+        # prematuramente bloquearía oportunidades legítimas.
+        if action == "SHORT_NOW" and basket_manager is not None:
+            try:
+                basket_manager.notify_pd_detected(sym)
+            except Exception:
+                pass
+
+        if price <= 0:
+            import logging as _lg
+            _lg.getLogger("pd_bridge").debug(
+                "[BRIDGE] %s acción=%s sin precio disponible (entry_price=None) — skip",
+                sym, action,
+            )
             return
         # Convertir BTCUSDT → BTC/USDT:USDT (formato futures ccxt)
         sym_futures = sym[:-4] + "/USDT:USDT" if sym.endswith("USDT") else sym
@@ -457,7 +612,8 @@ def _execute_pd_signal(paper_trader: Any, result: Any) -> None:
         pass
 
 
-def run_pd_detector_thread(shared: SharedPDState, paper_trader: Any = None) -> None:
+def run_pd_detector_thread(shared: SharedPDState, paper_trader: Any = None,
+                           basket_manager: Any = None) -> None:
     """
     Corre el Bot 2 en un thread daemon con su propio asyncio event loop.
     Toda la lógica de imports del Bot 2 ocurre aquí, aislada del Bot 1.
@@ -607,7 +763,7 @@ def run_pd_detector_thread(shared: SharedPDState, paper_trader: Any = None) -> N
                 if _action in ("SHORT_NOW", "PREPARE_SHORT") and paper_trader is not None:
                     threading.Thread(
                         target=_execute_pd_signal,
-                        args=(paper_trader, result),
+                        args=(paper_trader, result, basket_manager),
                         daemon=True,
                         name="pd-bridge",
                     ).start()
@@ -774,10 +930,50 @@ def build_pd_panel(shared: SharedPDState) -> Any:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# PANEL LIFECYCLE — Sprint 5
+# ══════════════════════════════════════════════════════════════════════════════
+
+def build_lifecycle_panel(shared: "SharedPDState | None") -> Any:
+    """
+    Panel [8] LIFECYCLE — delega a crypto_pd_detector.monitoring.lifecycle_panel.
+    Importación lazy para no romper si el módulo no está disponible.
+    """
+    try:
+        from crypto_pd_detector.monitoring.lifecycle_panel import (
+            build_lifecycle_panel as _build,
+        )
+        return _build(shared)
+    except Exception as e:
+        from rich.panel import Panel
+        return Panel(
+            f"[dim]lifecycle_panel no disponible: {e}[/]",
+            title="[8] LIFECYCLE",
+            border_style="dim",
+        )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # MAIN
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main() -> None:
+    # Mejora E: calibration.json es OBLIGATORIO — el bot no arranca sin él.
+    # Ejecutar primero: python historical_bootstrap.py
+    import os as _os, sys as _sys
+    _CALIB = "calibration.json"
+    if not _os.path.exists(_CALIB):
+        print()
+        print("  ERROR: calibration.json no encontrado.")
+        print("  El bot no puede arrancar sin calibración previa.")
+        print()
+        print("  Ejecuta primero:")
+        print("    python historical_bootstrap.py")
+        print()
+        print("  Esto descarga 90 días de historial, simula trades y genera")
+        print("  calibration.json con pesos optimizados para tu universo real.")
+        print()
+        _sys.exit(1)
+
     print()
     print("  ╔══════════════════════════════════════════════════════╗")
     print("  ║     CRYPTO ANALYZER UNIFIED  v1.0                   ║")
@@ -810,14 +1006,17 @@ def main() -> None:
 
     # Crear paper_trader antes de lanzar Bot 2 para poder pasarlo al thread
     # (PaperTrader no necesita exchange — solo carga estado desde disco)
-    risk_engine  = RiskEngine(capital=cfg["capital"])
-    paper_trader = PaperTrader(risk_engine=risk_engine)
+    risk_engine         = RiskEngine(capital=cfg["capital"])
+    paper_trader        = PaperTrader(risk_engine=risk_engine, fresh_start=True)
+    pool_capital        = PoolCapitalTracker(capital_total=cfg["capital"])
+    basket_manager      = BasketManager(pool_capital_tracker=pool_capital, risk_engine=risk_engine)
+    basket_manager.on_startup()
 
     # ── Lanzar Bot 2 como thread daemon ──────────────────────────────────
     if PD_AVAILABLE:
         pd_thread = threading.Thread(
             target=run_pd_detector_thread,
-            args=(shared, paper_trader),
+            args=(shared, paper_trader, basket_manager),
             name="pd-detector",
             daemon=True,
         )
@@ -916,7 +1115,7 @@ def main() -> None:
                 ans = "n"
 
             if ans in ("", "s", "si", "sí", "y", "yes"):
-                run_live_display(
+                _live_result = run_live_display(
                     exchange,
                     results,
                     reversal_extra=reversal_extra,
@@ -926,7 +1125,11 @@ def main() -> None:
                     shared_stats=shared_stats,
                     shared_ai=shared_ai,
                     ai_symbols_ref=_ai_symbols,
+                    basket_manager=basket_manager,
                 )
+                # R pulsado → salir del proceso para correr código nuevo
+                if _live_result == "reset":
+                    sys.exit(0)
 
         from main import post_scan_menu
         action = post_scan_menu(exchange, results)

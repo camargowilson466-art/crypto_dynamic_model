@@ -431,5 +431,43 @@ def monitor_jenkins_angle(
             "sl_movil": sl_movil, "cont": max_checks}
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# PTC NEW — Notificacion al BasketManager cuando Jenkins confirma parabólica
+# ══════════════════════════════════════════════════════════════════════════════
+
+def on_jenkins_confirm(symbol: str, jens_score: float, basket_manager) -> None:
+    """
+    Llamar desde el thread de Jenkins cada vez que confirma una parabólica fuerte.
+    Solo contribuye al pending si el basket está LIBRE —
+    nunca modifica baskets en curso.
+
+    Args:
+        symbol:         Simbolo del token (ej: "BTC/USDT:USDT")
+        jens_score:     Score Jenkins calculado (>= 40 para emitir señal)
+        basket_manager: Instancia de BasketManager (inyectada desde el thread)
+    """
+    if jens_score < 40:
+        return
+
+    try:
+        from trading.paper_trader import Signal
+        from trading.ptc_constants import LEVERAGE_MAX_POOL_A
+
+        signal = Signal(
+            symbol=symbol,
+            signal_type="PARABÓLICA INMINENTE",
+            score=jens_score,
+            source="jenkins",
+        )
+
+        # Solo contribuir al pending si el basket esta LIBRE
+        # Si hay basket ACTIVO, ignorar — nunca modificar baskets en curso
+        from trading.paper_trader import BasketState
+        if basket_manager.state == BasketState.LIBRE:
+            basket_manager.update_pending_signals([signal])
+    except Exception:
+        pass  # nunca crashear el thread de Jenkins por este hook
+
+
 # Bandera interna — indica que el módulo se importó correctamente
 _JENKINS_AVAILABLE_SELF = True

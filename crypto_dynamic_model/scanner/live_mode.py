@@ -54,6 +54,7 @@ from rich.panel       import Panel
 from rich.table       import Table
 from rich.text        import Text
 
+from scanner.sector_detector import sector_detector_thread
 from scanner.momentum_scanner import (
     MAX_WORKERS,
     MIN_VOLUME_USDT,
@@ -94,6 +95,7 @@ REV_SCORE_MIN          = 35     # TRB(42) y GWEI(36) pasan; ruido < 35 filtrado
 
 LIVE_MODE_ENABLED      = True   # activar modo live tras el scan
 PRICE_UPDATE_INTERVAL  = 5      # segundos entre updates de precio/BS/MomDir
+
 TOP20_RESCAN_INTERVAL  = 60     # segundos entre re-scan completo top 20
 FULL_RESCAN_INTERVAL   = 300    # FIX TIMING: 5 min — detectar pumps antes de que escapen
 JENKINS_SCAN_INTERVAL  = 30     # Jenkins independiente — scan rápido 80 tokens
@@ -215,13 +217,18 @@ def _route_reversal_shorts(
             short_row["signal"]  = "REVERSAL"
             short_row["var_24h"] = short_row.pop("var24h", short_row.get("var_24h", 0.0))
             short_row["vol_24h"] = short_row.get("volume", short_row.get("vol_24h", 0.0))
-            short_row.setdefault("streak",     MIN_STREAK)
-            short_row.setdefault("jens_score", MIN_JENS_SCORE)
-            short_row.setdefault("buy_ratio",  0.45)
-            short_row.setdefault("atr_last",   0.0)
-            short_row.setdefault("fuerza_v",   0.0)
+            short_row.setdefault("streak",       MIN_STREAK)
+            short_row.setdefault("buy_ratio",    0.45)
+            short_row.setdefault("atr_last",     0.0)
+            short_row.setdefault("fuerza_v",     0.0)
             short_row.setdefault("vol_decaying", r.get("vol_decaying", False))
-            jens  = {"score": float(rev_sc)}
+            # FIX: usar max(jens_score_actual, rev_sc, MIN_JENS_SCORE) en vez de
+            # setdefault que no sobreescribe valores existentes < threshold.
+            # Si analyze_symbol ya puso jens_score=35 y el rev_sc=55, el setdefault
+            # dejaba 35 → rechazo. Ahora usamos el más alto de los tres valores.
+            _existing_jens = float(short_row.get("jens_score", 0.0))
+            short_row["jens_score"] = max(_existing_jens, float(rev_sc), MIN_JENS_SCORE)
+            jens  = {"score": short_row["jens_score"]}
             paper_trader.process_signal(short_row, jens, df=None)
             n_sent += 1
         except Exception:
@@ -587,8 +594,8 @@ def build_jenkins_panel(s: LiveRankingState) -> "Panel | None":
 
 def build_status_bar_with_view(s: LiveRankingState) -> Panel:
     """
-    KEYBOARD NAV: Status bar con indicadores de 6 vistas.
-    Teclas: 1=TRADING  2=P&D  3=PAPER  4=JENKINS  5=STATS  6=IA  ←/→ navegar
+    KEYBOARD NAV: Status bar con indicadores de 8 vistas.
+    Teclas: 1=TRADING  2=P&D  3=PAPER  4=JENKINS  5=STATS  6=IA  7=PTC  ←/→ navegar
     """
     now = time.time()
     np_ = max(0.0, PRICE_UPDATE_INTERVAL - (now - s.last_price_update))
@@ -620,6 +627,9 @@ def build_status_bar_with_view(s: LiveRankingState) -> Panel:
         4: ("[bold bright_green][4]JENKINS[/]",    "[dim][4]jenkins[/]"),
         5: ("[bold yellow][5]ESTADÍSTICA[/]",      "[dim][5]stats[/]"),
         6: ("[bold bright_cyan][6]IA[/]",          "[dim][6]ia[/]"),
+        7: ("[bold bright_yellow][7]PTC[/]",       "[dim][7]ptc[/]"),
+        8: ("[bold white][8]LIFECYCLE[/]",         "[dim][8]lifecycle[/]"),
+        9: ("[bold bright_blue][9]DECISIONS[/]",  "[dim][9]decisions[/]"),
     }
     view_bar = "  ".join(on if i == cv else off for i, (on, off) in _VIEWS.items())
 
@@ -635,70 +645,6 @@ def build_status_bar_with_view(s: LiveRankingState) -> Panel:
         f"{err_txt}"
     )
     return Panel(body, style="dim", height=3)
-
-
-def build_live_table_compact(s: LiveRankingState, max_rows: int = 5) -> Panel:
-    """
-    Versión compacta de la tabla de ranking para las vistas 2/3/4.
-    Solo muestra símbolo, precio, var1h%, señal y fuerza Jenkins.
-    """
-    from rich.table import Table as _Table
-
-    t = _Table(
-        title="[dim]Top Ranking[/]",
-        box=box.SIMPLE,
-        show_header=True,
-        header_style="dim cyan",
-        expand=True,
-        padding=(0, 0),
-    )
-    t.add_column("#",      width=3,  style="dim",  justify="right")
-    t.add_column("Symbol", width=10)
-    t.add_column("Precio", width=11, justify="right")
-    t.add_column("Var1h%", width=7,  justify="right")
-    t.add_column("Score",  width=6,  justify="right")
-    t.add_column("Señal",  width=22)
-    t.add_column("Fza",    width=5,  justify="right")
-
-    with s.lock:
-        rows = list(s.ranking[:max_rows])
-
-    for i, row in enumerate(rows, 1):
-        v1h    = row.get("var_1h", 0.0)
-        score  = row.get("score", 0.0)
-        signal = row.get("signal", "NORMAL")
-
-        t_v1h = Text(f"{v1h:+.1f}%")
-        t_v1h.stylize("green" if v1h >= 0 else "red")
-
-        if   "HIGH PROB PUMP" in signal: ss = "bold bright_green"
-        elif "MOMENTUM BUILD"  in signal: ss = "green"
-        elif "SHORT SQUEEZE"   in signal: ss = "bold bright_cyan"
-        elif "EXHAUSTED"       in signal: ss = "bold bright_red"
-        elif "LATE ENTRY"      in signal: ss = "yellow"
-        else:                            ss = "dim"
-
-        fuerza_v = row.get("fuerza_v", 0.0)
-        if fuerza_v >= 5.0:
-            fza_text = Text(f"{fuerza_v:.1f}x", style="bright_red")
-        elif fuerza_v >= 2.5:
-            fza_text = Text(f"{fuerza_v:.1f}x", style="bright_green")
-        elif fuerza_v >= 1.1:
-            fza_text = Text(f"{fuerza_v:.1f}x", style="yellow")
-        else:
-            fza_text = Text("─", style="dim")
-
-        t.add_row(
-            str(i),
-            row["symbol"].split("/")[0],
-            _fmt_price(row["price"]),
-            t_v1h,
-            Text(f"{score:.1f}", style=ss),
-            Text(signal[:20], style=ss),
-            fza_text,
-        )
-
-    return Panel(t, border_style="dim", expand=True)
 
 
 def build_reversal_panel(s: LiveRankingState) -> "Panel | None":
@@ -885,9 +831,18 @@ def _fetch_live_symbol_data(
             or ticker.get("priceChangePercent")
             or 0.0
         )
-        buy_ratio, has_wall, wall_size, wall_price = _fetch_orderbook_data(
+        _ob_buy_ratio, has_wall, wall_size, wall_price = _fetch_orderbook_data(
             exchange, symbol, price
         )
+
+        # C1: Reemplazar orderbook buy_ratio por taker volume real
+        # El OB se mantiene solo para wall detection (has_wall, wall_size, wall_price).
+        try:
+            from scanner.bs_taker import get_bs_ratio_combinado as _get_bs_taker
+            buy_ratio = _get_bs_taker(symbol)
+        except Exception:
+            buy_ratio = _ob_buy_ratio   # fallback silencioso — no interrumpir el ciclo de precios
+
         return {
             "price":      price,
             "var_24h":    var_24h,
@@ -942,7 +897,9 @@ def price_updater_thread(
                     sym_spot = sym.replace("/USDT:USDT", "/USDT")
                     sym_fut  = sym.replace("/USDT", "/USDT:USDT") if "/USDT:USDT" not in sym else sym
                     if sym not in ranked_syms and sym_spot not in ranked_syms and sym_fut not in ranked_syms:
-                        symbols_prices.append((sym, t.current_price))
+                        # Usar formato FUTURES para el fetch — el exchange es USDM Futures
+                        # y rechaza símbolos en formato spot "/USDT" sin el sufijo ":USDT"
+                        symbols_prices.append((sym_fut, t.current_price))
             except Exception:
                 pass   # nunca bloquear el updater
 
@@ -1005,10 +962,11 @@ def price_updater_thread(
 
         if updates:
             s.update_prices(updates)
-            # Actualizar SL/TP de posiciones abiertas con precios frescos
+            prices = {sym: d["price"] for sym, d in updates.items()}
+
+            # ── Módulo [3] Paper Trading — actualizar SL/TP ──────────────────
             if paper_trader is not None:
                 try:
-                    prices = {sym: d["price"] for sym, d in updates.items()}
                     closed_now = paper_trader.update_all(prices, live_data=updates, exchange=exchange)
                     # Disparar stats engine cuando se cierra un trade
                     if closed_now and shared_stats is not None:
@@ -1130,13 +1088,37 @@ def top20_rescan_thread(
 
                         # FIX A: procesar señal inmediatamente sin esperar
                         # a que terminen los otros 19 símbolos del batch.
+                        jens  = {"score": row.get("jens_score", 0.0)}
+                        df_1d = _fetch_df_1d(exchange, sym)
+
                         if paper_trader is not None:
+                            _sig   = row.get("signal", "NORMAL")
+                            _score = row.get("jens_score", 0.0)
+                            _mom   = row.get("mom_dir", "?")
+                            _stk   = row.get("streak", 0)
+                            _v24   = row.get("var_24h", 0.0)
+                            # [DEBUG] Log SIEMPRE — NORMAL y no-NORMAL — para diagnóstico
+                            if _sig == "NORMAL":
+                                print(f"[DEBUG][FLUJO] {sym:20s} | NORMAL score={_score:.1f} mom={_mom} v24={_v24:.1f}% → sin señal")
+                            else:
+                                print(f"[DEBUG][FLUJO] {sym:20s} | {_sig:25s} score={_score:.1f} mom={_mom} v24={_v24:.1f}% streak={_stk}")
                             try:
-                                jens  = {"score": row.get("jens_score", 0.0)}
-                                df_1d = _fetch_df_1d(exchange, sym)
-                                paper_trader.process_signal(row, jens, df=df_1d)
-                            except Exception:
-                                pass
+                                _result = paper_trader.process_signal(row, jens, df=df_1d)
+                                if _result and not _result.get("opened"):
+                                    _reason = _result.get('reason', '?')
+                                    # Suprimir spam de NORMAL (siempre rechazada)
+                                    if "no operable" not in _reason:
+                                        print(f"[PAPER][RECHAZADO] {sym:20s} | {_reason}")
+                                elif _result and _result.get("opened"):
+                                    _t = _result.get("trade")
+                                    _e = _result.get("eval", {})
+                                    _dir   = _t.direction   if _t else _e.get("direction", "?")
+                                    _entry = _t.entry_price if _t else _e.get("entry", 0.0)
+                                    _sl    = _t.sl          if _t else _e.get("sl", 0.0)
+                                    _tp1   = _t.tp1         if _t else _e.get("tp1", 0.0)
+                                    print(f"[PAPER][ABIERTO]   {sym:20s} | {_dir} entry={_entry:.4f} sl={_sl:.4f} tp1={_tp1:.4f}")
+                            except Exception as _e:
+                                print(f"[PAPER][ERROR]     {sym:20s} | {_e}")
 
                     except Exception as exc:
                         msg = str(exc).lower()
@@ -1149,12 +1131,44 @@ def top20_rescan_thread(
 
         if new_data:
             s.update_top20(new_data)
+
+            # Actualizar régimen de mercado (RegimeDetector — cada ciclo ~60s)
+            # Usa el ranking actual como ranking_snap (fallback por reglas si HMM no disponible)
+            try:
+                from trading.regime_detector import detect_regime as _detect_regime
+                with s.lock:
+                    _ranking_snap = [
+                        {
+                            "mom_dir": r.get("mom_dir", "NEUTRAL"),
+                            "atr_pct": (r.get("atr_last", 0) / r["price"] if r.get("price") else None),
+                        }
+                        for r in s.ranking[:TOP_N_LIVE]
+                        if r.get("price")
+                    ]
+                _detect_regime(ranking_snap=_ranking_snap)
+            except Exception:
+                pass
+
             # Notificar al P&D Detector con los tokens del ranking actual
             if shared_pd is not None:
                 try:
                     with s.lock:
                         symbols = [r["symbol"] for r in s.ranking[:TOP_N_LIVE]]
+                        _lc_rows = [
+                            {
+                                "symbol":          r["symbol"],
+                                "pre_pump_score":  r.get("pre_pump_score", 0.0),
+                                "pre_pump_label":  r.get("pre_pump_label", "NORMAL"),
+                                "phase_name":      r.get("signal", "UNKNOWN"),
+                                "var_1h":          r.get("var_1h", 0.0),
+                                "oi_change_pct":   r.get("oi_change_pct", 0.0),
+                                "funding_rate":    r.get("funding_rate", 0.0),
+                            }
+                            for r in s.ranking[:TOP_N_LIVE]
+                        ]
                     shared_pd.update_watchlist(symbols)
+                    if hasattr(shared_pd, "update_pre_pump_bulk"):
+                        shared_pd.update_pre_pump_bulk(_lc_rows)
                 except Exception:
                     pass
 
@@ -1263,6 +1277,20 @@ def full_rescan_thread(
                 try:
                     symbols = [r["symbol"] for r in new_ranking[:TOP_N_LIVE]]
                     shared_pd.update_watchlist(symbols)
+                    if hasattr(shared_pd, "update_pre_pump_bulk"):
+                        _lc_rows_full = [
+                            {
+                                "symbol":         r["symbol"],
+                                "pre_pump_score": r.get("pre_pump_score", 0.0),
+                                "pre_pump_label": r.get("pre_pump_label", "NORMAL"),
+                                "phase_name":     r.get("signal", "UNKNOWN"),
+                                "var_1h":         r.get("var_1h", 0.0),
+                                "oi_change_pct":  r.get("oi_change_pct", 0.0),
+                                "funding_rate":   r.get("funding_rate", 0.0),
+                            }
+                            for r in new_ranking[:TOP_N_LIVE]
+                        ]
+                        shared_pd.update_pre_pump_bulk(_lc_rows_full)
                 except Exception:
                     pass
 
@@ -1382,8 +1410,8 @@ def ticker_watcher_thread(
                         vol_24h = float(ticker.get("quoteVolume") or 0)
                         row = analyze_symbol(exchange, sym_futures, sym_futures)
                         if row is not None:
-                            if _live_prices.get(sym_futures, 0) > 0:
-                                row["price"] = _live_prices[sym_futures]
+                            if price > 0:   # P1-C: usar `price` local (era _live_prices — NameError)
+                                row["price"] = price
                             jens = {"score": row.get("jens_score", 0.0)}
                             df_1d = _fetch_df_1d(exchange, sym_futures)
                             paper_trader.process_signal(row, jens, df=df_1d)
@@ -1444,12 +1472,13 @@ def build_ticker_alerts_panel(s: LiveRankingState) -> "Panel | None":
 # ─────────────────────────────────────────────────────────────────
 
 def keyboard_listener_thread(
-    s          : LiveRankingState,
-    stop_event : threading.Event,
-    paper_trader: "PaperTrader | None" = None,
+    s            : LiveRankingState,
+    stop_event   : threading.Event,
+    paper_trader : "PaperTrader | None" = None,
+    reset_event  : "threading.Event | None" = None,
 ) -> None:
     """
-    KEYBOARD NAV: Escucha teclas 1/2/3/4, ←/→ para cambiar vista y Q para salir.
+    KEYBOARD NAV: Escucha teclas 1-9, ←/→ para cambiar vista, Q para salir, R para reset.
     Compatible con Windows (msvcrt) y Linux/Mac (termios).
     Se ejecuta como thread daemon — no bloquea si falla.
     """
@@ -1459,16 +1488,23 @@ def keyboard_listener_thread(
             while not stop_event.is_set():
                 if msvcrt.kbhit():
                     ch = msvcrt.getwch()
-                    if ch in ("0", "1", "2", "3", "4", "5", "6"):
+                    if ch in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"):
                         s.current_view = int(ch)
                     elif ch in ("q", "Q"):
                         stop_event.set()
+                    elif ch in ("r", "R"):
+                        if reset_event is not None:
+                            reset_event.set()
+                        stop_event.set()
+                    elif ch in ("x", "X"):         # cierre manual de posiciones
+                        if paper_trader is not None and paper_trader.open:
+                            paper_trader.close_all_at_market()
                     elif ch in ("\x00", "\xe0"):   # prefijo tecla especial
                         ch2 = msvcrt.getwch()
                         if ch2 == "K":             # flecha izquierda
                             s.current_view = max(1, s.current_view - 1)
                         elif ch2 == "M":           # flecha derecha
-                            s.current_view = min(6, s.current_view + 1)
+                            s.current_view = min(9, s.current_view + 1)
                 stop_event.wait(timeout=0.05)
         else:
             import termios
@@ -1483,10 +1519,17 @@ def keyboard_listener_thread(
                     if not rlist:
                         continue
                     ch = sys.stdin.read(1)
-                    if ch in ("0", "1", "2", "3", "4", "5", "6"):
+                    if ch in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"):
                         s.current_view = int(ch)
                     elif ch in ("q", "Q"):
                         stop_event.set()
+                    elif ch in ("r", "R"):
+                        if reset_event is not None:
+                            reset_event.set()
+                        stop_event.set()
+                    elif ch in ("x", "X"):         # cierre manual de posiciones
+                        if paper_trader is not None and paper_trader.open:
+                            paper_trader.close_all_at_market()
                     elif ch == "\x1b":
                         ch2 = sys.stdin.read(1) if select.select([sys.stdin], [], [], 0.05)[0] else ""
                         if ch2 == "[":
@@ -1494,7 +1537,7 @@ def keyboard_listener_thread(
                             if ch3 == "D":         # flecha izquierda
                                 s.current_view = max(1, s.current_view - 1)
                             elif ch3 == "C":       # flecha derecha
-                                s.current_view = min(6, s.current_view + 1)
+                                s.current_view = min(9, s.current_view + 1)
             finally:
                 termios.tcsetattr(fd, termios.TCSADRAIN, old)
     except Exception:
@@ -1506,10 +1549,10 @@ def keyboard_listener_thread(
 # ─────────────────────────────────────────────────────────────────
 
 def jenkins_scanner_thread(
-    state        : LiveRankingState,
+    state           : LiveRankingState,
     exchange,
-    stop_event   : threading.Event,
-    paper_trader : "PaperTrader | None" = None,
+    stop_event      : threading.Event,
+    paper_trader    : "PaperTrader | None" = None,
 ) -> None:
     """
     Thread independiente que corre el Jenkins scan cada JENKINS_SCAN_INTERVAL.
@@ -1580,6 +1623,14 @@ def jenkins_scanner_thread(
                                 continue
                             price = (jk.get("price") if isinstance(jk, dict)
                                      else getattr(jk, "price", 0.0))
+                            # S1-7: var_1h para Pipeline B gate (era campo ausente)
+                            _jk_var_1h = (jk.get("var_1h") if isinstance(jk, dict)
+                                          else getattr(jk, "var_1h", None))
+                            if _jk_var_1h is None:
+                                # Fallback: usar var_24h / 24 como estimacion conservadora
+                                _jk_var_24h = (jk.get("var_24h") if isinstance(jk, dict)
+                                               else getattr(jk, "var_24h", 0.0)) or 0.0
+                                _jk_var_1h = abs(_jk_var_24h) / 24.0
                             scanner_row = {
                                 "symbol":       sym,
                                 "price":        float(price or 0),
@@ -1588,6 +1639,7 @@ def jenkins_scanner_thread(
                                 "score":        score,
                                 "streak":       MIN_STREAK,
                                 "jens_score":   score,
+                                "var_1h":       float(_jk_var_1h),
                                 "var_24h":      (jk.get("var_24h") if isinstance(jk, dict)
                                                  else getattr(jk, "var_24h", 0.0)) or 0.0,
                                 "vol_24h":      (jk.get("vol_24h") if isinstance(jk, dict)
@@ -1595,7 +1647,9 @@ def jenkins_scanner_thread(
                                 "buy_ratio":    (jk.get("buy_ratio") if isinstance(jk, dict)
                                                  else getattr(jk, "buy_ratio", 0.5)) or 0.5,
                                 "mom_dir":      (jk.get("mom_dir") if isinstance(jk, dict)
-                                                 else getattr(jk, "mom_dir", "SUBIENDO")) or "SUBIENDO",
+                                                 else getattr(jk, "mom_dir", None)) or (
+                                                 "ACELERANDO" if getattr(jk, "direccion", "LONG") == "LONG"
+                                                 else "COLAPSANDO"),
                                 "atr_last":     (jk.get("atr_last") if isinstance(jk, dict)
                                                  else getattr(jk, "atr_last", 0.0)) or 0.0,
                                 "vol_decaying": False,
@@ -1614,6 +1668,8 @@ def jenkins_scanner_thread(
             pass   # fallo silencioso — nunca crashear el live mode
 
         elapsed = time.time() - t_start
+        if _diag:
+            _diag.heartbeat("jenkins")
         wait = max(5, JENKINS_SCAN_INTERVAL - elapsed)
         stop_event.wait(timeout=wait)
 
@@ -1690,22 +1746,25 @@ def run_live_display(
     shared_stats     : "object | None"     = None,   # STATS: SharedStatsState
     shared_ai        : "object | None"     = None,   # AI: SharedAIState
     ai_symbols_ref   : "list | None"       = None,   # AI: lista mutable de símbolos activos
-) -> None:
+    basket_manager   : "object | None"     = None,   # PTC NEW: BasketManager del Pool A
+) -> "str | None":
     """
     LIVE MODE: Punto de entrada del modo en vivo.
 
     1. Inicializa el estado compartido con el ranking del scan inicial.
     2. Almacena reversal_extra (tokens var24h>12%) para el panel de reversiones.
     3. Lanza los 3 threads de actualización como daemons.
-    4. Mantiene la tabla Rich en pantalla (1 FPS) hasta Ctrl+C.
-    5. Al recibir Ctrl+C: detiene los threads y retorna al caller
-       (que reanuda el menú post-scan normal).
+    4. Mantiene la tabla Rich en pantalla (1 FPS) hasta Ctrl+C / Q / R.
+    5. Al recibir Q o Ctrl+C: retorna None (salida normal).
+       Al recibir R: retorna "reset" (el caller relanza el bot inmediatamente).
 
     Consumo total estimado: ~41,904 requests/hora
     Límite Binance Spot API: 72,000 requests/hora  ✅
     """
     console    = Console()
     stop_event = threading.Event()
+
+    reset_event = threading.Event()   # R → reset inmediato sin salir del proceso
 
     # ── Inicializar estado ────────────────────────────────────────
     state.update_full_ranking(initial_ranking)
@@ -1728,6 +1787,20 @@ def run_live_display(
         try:
             symbols_init = [r["symbol"] for r in initial_ranking[:TOP_N_LIVE]]
             shared_pd.update_watchlist(symbols_init)
+            if hasattr(shared_pd, "update_pre_pump_bulk"):
+                _lc_rows_init = [
+                    {
+                        "symbol":         r["symbol"],
+                        "pre_pump_score": r.get("pre_pump_score", 0.0),
+                        "pre_pump_label": r.get("pre_pump_label", "NORMAL"),
+                        "phase_name":     r.get("signal", "UNKNOWN"),
+                        "var_1h":         r.get("var_1h", 0.0),
+                        "oi_change_pct":  r.get("oi_change_pct", 0.0),
+                        "funding_rate":   r.get("funding_rate", 0.0),
+                    }
+                    for r in initial_ranking[:TOP_N_LIVE]
+                ]
+                shared_pd.update_pre_pump_bulk(_lc_rows_init)
         except Exception:
             pass
 
@@ -1777,10 +1850,10 @@ def run_live_display(
             name="live-ticker",
             daemon=True,
         ))
-    # KEYBOARD NAV: Thread 5 — Escucha de teclado para cambio de vista y Q salir
+    # KEYBOARD NAV: Thread 5 — Escucha de teclado para cambio de vista, Q salir, R reset
     threads.append(threading.Thread(
         target=keyboard_listener_thread,
-        args=(state, stop_event, paper_trader),
+        args=(state, stop_event, paper_trader, reset_event),
         name="live-keyboard",
         daemon=True,
     ))
@@ -1789,6 +1862,13 @@ def run_live_display(
         target=jenkins_scanner_thread,
         args=(state, exchange, stop_event, paper_trader),
         name="jenkins-scanner",
+        daemon=True,
+    ))
+    # SECTOR DETECTOR: Thread 7 — Detección de activaciones sectoriales (shadow mode, 10min)
+    threads.append(threading.Thread(
+        target=sector_detector_thread,
+        args=(state, stop_event),
+        name="sector-detector",
         daemon=True,
     ))
     for t in threads:
@@ -1800,8 +1880,10 @@ def run_live_display(
     )
     console.print(
         "\n[bold cyan]▶ Modo LIVE activado[/]  "
-        "[dim]— Teclas 1/2/3 o ←/→ para cambiar vista  "
-        "— [bold yellow]Q[/][dim] salir limpio   Ctrl+C salida forzada[/]\n"
+        "[dim]— Teclas 1-8 o ←/→ para cambiar vista  "
+        "— [bold yellow]Q[/][dim] salir   "
+        "— [bold bright_cyan]R[/][dim] salir limpio (nuevo código)   "
+        "Ctrl+C salida forzada[/]\n"
     )
 
     # ── Display loop con Rich Live ────────────────────────────────
@@ -1868,10 +1950,6 @@ def run_live_display(
                             ),
                             name="pd_placeholder",
                         ))
-                    sections.append(Layout(
-                        build_live_table_compact(state, max_rows=5),
-                        name="table_compact", size=9,
-                    ))
 
                 # ── Vista 3: PAPER TRADING ────────────────────────────────
                 elif view == 3:
@@ -1890,10 +1968,6 @@ def run_live_display(
                             ),
                             name="paper_placeholder",
                         ))
-                    sections.append(Layout(
-                        build_live_table_compact(state, max_rows=5),
-                        name="table_compact", size=9,
-                    ))
 
                 # ── Vista 4: JENKINS — Fuerza Parabólica ─────────────────
                 elif view == 4:
@@ -1910,10 +1984,6 @@ def run_live_display(
                             ),
                             name="jenkins_placeholder",
                         ))
-                    sections.append(Layout(
-                        build_live_table_compact(state, max_rows=5),
-                        name="table_compact", size=9,
-                    ))
                     ext_panel = (
                         build_extreme_moves_text(state.extreme_moves)
                         if SHOW_EXTREME_MOVES else None
@@ -1925,19 +1995,39 @@ def run_live_display(
                 elif view == 5:
                     _stats_panel = build_stats_panel(shared_stats)
                     sections.append(Layout(_stats_panel, name="stats"))
-                    sections.append(Layout(
-                        build_live_table_compact(state, max_rows=5),
-                        name="table_compact", size=9,
-                    ))
 
                 # ── Vista 6: IA ───────────────────────────────────────────
                 elif view == 6:
                     _ai_panel = build_ai_panel(shared_ai)
                     sections.append(Layout(_ai_panel, name="ai"))
-                    sections.append(Layout(
-                        build_live_table_compact(state, max_rows=5),
-                        name="table_compact", size=9,
-                    ))
+
+                # ── Vista 7: PTC — Portfolio Trailing Capture ─────────────
+                elif view == 7:
+                    _ptc_panel = build_ptc_panel(basket_manager)
+                    sections.append(Layout(_ptc_panel, name="ptc"))
+
+                # ── Vista 8: LIFECYCLE — Ciclo completo de pump ───────────
+                elif view == 8:
+                    _lc_panel = None
+                    if shared_pd is not None:
+                        try:
+                            _mu = sys.modules.get("__main__")
+                            if _mu and hasattr(_mu, "build_lifecycle_panel"):
+                                _lc_panel = _mu.build_lifecycle_panel(shared_pd)
+                        except Exception as _lc_err:
+                            import logging as _lg
+                            _lg.getLogger("live_mode").error(
+                                "build_lifecycle_panel error: %s", _lc_err, exc_info=True
+                            )
+                    if _lc_panel is not None:
+                        sections.append(Layout(_lc_panel, name="lifecycle"))
+                    else:
+                        from rich.panel import Panel as _Panel
+                        sections.append(Layout(
+                            _Panel("[dim]Bot 2 no conectado o lifecycle_panel no disponible[/]",
+                                   title="[8] LIFECYCLE", border_style="dim"),
+                            name="lifecycle",
+                        ))
 
                 # Actualizar símbolos para AI inference en cada render
                 if ai_symbols_ref is not None:
@@ -1973,10 +2063,18 @@ def run_live_display(
                     pass
         _print_session_summary(paper_trader, state, console)
 
+    if reset_event.is_set():
+        console.print(
+            "\n[bold bright_cyan]🔄 Saliendo para recargar código — "
+            "corre: python main_unified.py[/]\n"
+        )
+        return "reset"
+
     console.print(
         "\n[yellow]⏹  Modo LIVE detenido limpiamente.[/] "
         "[dim]Volviendo al menú post-scan...[/]\n"
     )
+    return None
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -2200,6 +2298,26 @@ def build_stats_panel(shared_stats: "object | None") -> "Panel":
     except Exception:
         pass
 
+    # ── Hold time por tipo de salida ─────────────────────────────────────────
+    hold_stats = result.get("hold_stats", {})
+    if hold_stats:
+        def _fh(v):
+            if v is None or (isinstance(v, float) and v != v):  # nan check
+                return "[dim]─[/]"
+            return f"{v:.1f}h"
+
+        lines.append("[dim]" + "─" * 70 + "[/]")
+        lines.append("[bold cyan]HOLD TIME PROMEDIO[/]")
+        lines.append(
+            f"  [cyan]Todas las posiciones:[/] [white]{_fh(hold_stats.get('avg_hold_hours_all'))}[/]   "
+            f"[cyan]Ganadoras:[/] [white]{_fh(hold_stats.get('avg_hold_hours_win'))}[/]"
+        )
+        lines.append(
+            f"  [cyan]Cualquier TP:[/] [green]{_fh(hold_stats.get('avg_hold_hours_tp'))}[/]   "
+            f"[cyan]Solo TP1:[/] [green]{_fh(hold_stats.get('avg_hold_hours_tp1'))}[/]   "
+            f"[cyan]SL:[/] [red]{_fh(hold_stats.get('avg_hold_hours_sl'))}[/]"
+        )
+
     # ── Recomendaciones ──
     if recs:
         lines.append("[dim]" + "─" * 70 + "[/]")
@@ -2256,10 +2374,14 @@ def build_ai_panel(shared_ai: "object | None") -> "Panel":
         age = int(time.time() - last_run)
         age_str = f"  [dim]última inferencia: {age}s ago[/]"
     lines.append(f"[white]{status}[/]{age_str}")
-    lines.append(
-        "[dim]Modelo activo: 1d (SHORT prec=68.8% ✅) | "
-        "1h/15m entrenados pero NO activos (prec<43%)[/]"
-    )
+    # Línea de info dinámica según estado real del modelo
+    if "✅" in status:
+        _model_line = "[dim]Modelo activo: 1d | 1h/15m entrenados (prec<43% — inactivos)[/]"
+    elif "🔴" in status or "Error" in status:
+        _model_line = "[dim][red]Modelo no cargado — inferencia deshabilitada[/][/dim]"
+    else:
+        _model_line = "[dim]Modelo: iniciando...[/]"
+    lines.append(_model_line)
     lines.append("[dim]" + "─" * 70 + "[/]")
 
     if not scores:
@@ -2324,6 +2446,7 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
     Muestra capital, posiciones abiertas, rechazadas y estadisticas.
     """
     try:
+        import trading.risk_engine as _re_module
         status = pt.risk.get_status()
         perf   = pt.get_performance()
         opens  = list(pt.open.values())
@@ -2342,7 +2465,7 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
             f"[{pnl_color}]PnL: {status['pnl_usdt']:+.2f} "
             f"({status['pnl_pct']:+.1f}%)[/]  "
             f"[{cb_color}]{cb_status}[/]  "
-            f"[dim]Trades: {status['n_open']}/{MAX_OPEN_TRADES}[/]"
+            f"[dim]Trades: {status['n_open']}/{_re_module.MAX_OPEN_TRADES}[/]"
         )
 
         # Posiciones abiertas — max 5 visibles
@@ -2406,6 +2529,9 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                 lines.append(
                     f"[dim]  ... y {hidden} posicion(es) mas — ver CSV para detalle[/]"
                 )
+            lines.append(
+                "[dim]─── Presiona [/dim][bold yellow][X][/bold yellow][dim] para cerrar todas las posiciones ───[/dim]"
+            )
 
         # Rechazadas hoy (ultimas 3)
         if rejected_today:
@@ -2433,7 +2559,7 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
             )
 
         if not lines:
-            return None
+            lines.append("[dim]Paper Trading activo — esperando señales...[/]")
 
         return Panel(
             "\n".join(lines),
@@ -2443,3 +2569,132 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
         )
     except Exception:
         return None
+
+
+# ─────────────────────────────────────────────────────────────────
+# ── PTC PANEL ────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────
+
+
+def build_ptc_panel(basket_manager: "object | None") -> "Panel":
+    """
+    Panel [7] PTC — Portfolio Trailing Capture.
+    Muestra el estado del basket (Pool A) y los dos pools de capital.
+    """
+    from rich.panel import Panel
+
+    if basket_manager is None:
+        return Panel(
+            "[dim]  BasketManager no disponible.\n"
+            "  Asegúrate de correr desde main.py con PTC activado.[/dim]",
+            title="[bold bright_yellow]⚡ PTC — Portfolio Trailing Capture[/]",
+            border_style="bright_yellow",
+        )
+
+    try:
+        st   = basket_manager.get_status()
+        pct  = basket_manager.pool_capital_tracker
+
+        state_val = st.get("state", "?")
+        n_pos     = st.get("n_posiciones", 0)
+        pnl_est   = st.get("pnl_neto_est", 0.0)
+        peak      = st.get("peak_pnl",   0.0)
+        floor_pnl = st.get("floor_pnl",  0.0)
+        target    = st.get("target",     0.0)
+        trailing  = st.get("trailing_on", False)
+        cb_paused = st.get("cb_pausado",  False)
+        ultimo    = st.get("ultimo_ciclo", {})
+
+        # Colores por estado
+        _STATE_COLOR = {
+            "libre":    "dim",
+            "activo":   "bright_green",
+            "cerrando": "yellow",
+            "cooldown": "bright_yellow",
+        }
+        sc = _STATE_COLOR.get(state_val, "white")
+
+        lines = []
+
+        # ── Pool A — estado del basket ──────────────────────────────
+        lines.append(
+            f"[{sc}]●  BASKET: {state_val.upper():<10}[/]  "
+            f"[white]Posiciones: {n_pos}[/]  "
+            f"[{'bright_green' if pnl_est >= 0 else 'bright_red'}]"
+            f"PnL est: {pnl_est:+.3f} USDT[/]"
+        )
+
+        if state_val == "activo":
+            trail_txt = "[bright_green]ON ✓[/]" if trailing else "[dim]esperando[/]"
+            lines.append(
+                f"   [dim]Peak:[/] [white]{peak:+.3f}[/]  "
+                f"[dim]Floor:[/] [white]{floor_pnl:+.3f}[/]  "
+                f"[dim]Target:[/] [white]{target:.3f}[/]  "
+                f"[dim]Trailing:[/] {trail_txt}"
+            )
+
+        if cb_paused:
+            lines.append("[bold bright_red]  ⚠ CIRCUIT BREAKER ACTIVO — Pool A pausado[/]")
+
+        lines.append("[dim]" + "─" * 68 + "[/]")
+
+        # ── Capital por pool ────────────────────────────────────────
+        try:
+            a_total = pct.pool_a_total
+            a_disp  = pct.pool_a_disponible
+            a_loss  = pct.pool_a_daily_loss
+            b_total = pct.pool_b_total
+            b_disp  = pct.pool_b_disponible
+            b_loss  = pct.pool_b_daily_loss
+
+            a_loss_pct = (a_loss / a_total * 100) if a_total > 0 else 0
+            b_loss_pct = (b_loss / b_total * 100) if b_total > 0 else 0
+
+            lines.append(
+                f"[cyan]Pool A[/]  Total:[white]{a_total:>8.2f}[/]  "
+                f"Disp:[white]{a_disp:>8.2f}[/]  "
+                f"DailyLoss:[{'bright_red' if a_loss_pct > 2 else 'dim'}]"
+                f"{a_loss_pct:>5.1f}%[/]"
+            )
+            lines.append(
+                f"[cyan]Pool B[/]  Total:[white]{b_total:>8.2f}[/]  "
+                f"Disp:[white]{b_disp:>8.2f}[/]  "
+                f"DailyLoss:[{'bright_red' if b_loss_pct > 3 else 'dim'}]"
+                f"{b_loss_pct:>5.1f}%[/]"
+            )
+        except Exception:
+            lines.append("[dim]  Capital no disponible[/]")
+
+        # ── Último ciclo cerrado ────────────────────────────────────
+        if ultimo:
+            lines.append("[dim]" + "─" * 68 + "[/]")
+            u_pnl     = ultimo.get("pnl_neto", 0.0)
+            u_reason  = ultimo.get("exit_reason", "?")
+            u_dur     = ultimo.get("duracion",  0.0)
+            u_npos    = ultimo.get("n_pos",     0)
+            u_fees    = ultimo.get("fees_total", 0.0)
+            u_color   = "bright_green" if u_pnl >= 0 else "bright_red"
+            lines.append(
+                f"[dim]Último ciclo:[/]  "
+                f"[{u_color}]{u_pnl:+.3f} USDT[/]  "
+                f"[dim]{u_reason}  {u_dur:.0f}s  {u_npos} pos  "
+                f"fees:{u_fees:.3f}[/]"
+            )
+
+        return Panel(
+            "\n".join(lines),
+            title="[bold bright_yellow]⚡ PTC — Portfolio Trailing Capture[/]",
+            border_style="bright_yellow",
+            expand=True,
+        )
+    except Exception as _ptc_exc:
+        import traceback as _tb
+        _err_txt = _tb.format_exc(limit=4)
+        return Panel(
+            f"[bright_red]  Error al leer estado del BasketManager:[/]\n"
+            f"[dim]{_err_txt[:600]}[/]",
+            title="[bold bright_yellow]⚡ PTC — Portfolio Trailing Capture[/]",
+            border_style="bright_red",
+        )
+
+

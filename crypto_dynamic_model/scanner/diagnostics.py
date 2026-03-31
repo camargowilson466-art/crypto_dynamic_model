@@ -16,19 +16,42 @@ Vista: tecla 0 en live_mode.py
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import traceback
 from collections import deque, defaultdict
 from dataclasses import dataclass, field
-from typing      import Optional
 
-from rich.console import Console
-from rich.layout  import Layout
+from rich.console import Group
 from rich.panel   import Panel
 from rich.table   import Table
 from rich.text    import Text
 from rich         import box
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CONSTANTES
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Eventos que representan cierre total de una posición (no parcial)
+_FULL_CLOSE_EVENTS = frozenset({
+    "TP3", "SL", "TRAILING", "MAX_TIME", "MOM_REVERSAL", "BOT_EXIT", "CLOSE",
+})
+
+# Etiquetas legibles para eventos de trade
+_TRADE_LABELS: dict[str, str] = {
+    "SL"          : "SL hit",
+    "TP1"         : "TP1 parcial",
+    "TP2"         : "TP2 parcial",
+    "TP3"         : "TP3 hit",
+    "TRAILING"    : "Trailing stop",
+    "MAX_TIME"    : "Max tiempo",
+    "MOM_REVERSAL": "Mom reversal",
+    "BOT_EXIT"    : "Bot exit",
+    "CLOSE"       : "Cerrado",
+    "OPEN"        : "Abierto",
+}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -38,7 +61,7 @@ from rich         import box
 @dataclass
 class DiagEvent:
     ts        : float
-    level     : str    # ERROR | WARN | LOGIC | API | TRADE | INFO
+    level     : str    # ERROR | WARN | CIRCUIT | API | TRADE | INFO
     module    : str
     category  : str    # FILTER | CIRCUIT | API | THREAD | LOGIC | TRADE
     msg       : str
@@ -113,7 +136,7 @@ class DiagnosticsCollector:
             "full_thread_last"  : 0.0,
             "jenkins_last"      : 0.0,
             "api_errors_1h"     : 0,
-            "api_error_window"  : [],   # lista de timestamps recientes
+            "api_error_window"  : [],   # lista de timestamps — no exponer en get_health()
             "signals_rejected"  : 0,
             "signals_approved"  : 0,
             "circuit_breaks"    : 0,
@@ -147,11 +170,10 @@ class DiagnosticsCollector:
         try:
             with self._lock:
                 self._health["signals_rejected"] += 1
-                # Normalizar razón para agrupar (quitar valores específicos)
                 key = _normalize_reject_reason(reason)
                 self._reject_counts[key] += 1
 
-            detail = f"{symbol}"
+            detail = symbol
             if signal:
                 detail += f" [{signal}]"
             self.add("WARN", "risk_engine", "FILTER",
@@ -172,7 +194,6 @@ class DiagnosticsCollector:
         try:
             now = time.time()
             with self._lock:
-                # Limpiar ventana de 1h
                 w = self._health["api_error_window"]
                 self._health["api_error_window"] = [t for t in w if now - t < 3600]
                 self._health["api_error_window"].append(now)
@@ -182,30 +203,30 @@ class DiagnosticsCollector:
             pass
 
     def add_circuit_break(self, reason: str, hours: float) -> None:
-        """Registra activación de circuit breaker."""
+        """Registra activación de circuit breaker con nivel CIRCUIT (no ERROR)."""
         try:
             with self._lock:
                 self._health["circuit_breaks"] += 1
-            self.add("ERROR", "risk_engine", "CIRCUIT",
+            # FIX: level "CIRCUIT" para que _LEVEL_STYLE["CIRCUIT"] lo coloree
+            self.add("CIRCUIT", "risk_engine", "CIRCUIT",
                      f"CIRCUIT BREAK ({hours:.0f}h): {reason[:80]}")
         except Exception:
             pass
 
     def add_trade_event(self, symbol: str, event: str, detail: str = "") -> None:
-        """Registra apertura, cierre, SL, TP de trades."""
+        """
+        Registra evento de trade.
+        Solo incrementa trades_closed para cierres totales (TP3, SL, etc.).
+        TP1 y TP2 son cierres parciales — no cuentan como cierre de posición.
+        """
         try:
             with self._lock:
-                if event in ("OPEN",):
+                if event == "OPEN":
                     self._health["trades_opened"] += 1
-                else:
+                elif event in _FULL_CLOSE_EVENTS:
                     self._health["trades_closed"] += 1
-            color_map = {
-                "SL": "SL hit", "TP1": "TP1 hit", "TP2": "TP2 hit",
-                "TP3": "TP3 hit", "TRAILING": "Trailing stop",
-                "MAX_TIME": "Max tiempo", "MOM_REVERSAL": "Mom reversal",
-                "OPEN": "Abierto",
-            }
-            ev_label = color_map.get(event, event)
+                # TP1/TP2 son parciales — no modifican el contador
+            ev_label = _TRADE_LABELS.get(event, event)
             self.add("TRADE", "paper_trader", "TRADE",
                      f"{ev_label}: {symbol}", detail)
         except Exception:
@@ -232,8 +253,14 @@ class DiagnosticsCollector:
             return list(self._events)[-max_n:]
 
     def get_health(self) -> dict:
+        """
+        Retorna copia del estado de salud.
+        No expone la lista mutable api_error_window para evitar corrupción externa.
+        """
         with self._lock:
-            return dict(self._health)
+            h = {k: v for k, v in self._health.items()
+                 if k != "api_error_window"}
+        return h
 
     def get_top_rejections(self, top_n: int = 5) -> list[tuple[str, int]]:
         with self._lock:
@@ -243,21 +270,26 @@ class DiagnosticsCollector:
     # ── Instalación de hooks ──────────────────────────────────────────────────
 
     def install_logging_handler(self) -> None:
-        """Intercepta el root logger. Solo instala una vez."""
+        """Intercepta el root logger. Solo instala una vez. Thread-safe."""
+        # Fast path sin lock
         if self._handler_installed:
             return
-        try:
-            handler = _DiagHandler(self)
-            handler.setLevel(logging.WARNING)
-            root = logging.getLogger()
-            # Evitar duplicar si ya está instalado
-            for h in root.handlers:
-                if isinstance(h, _DiagHandler):
-                    return
-            root.addHandler(handler)
-            self._handler_installed = True
-        except Exception:
-            pass
+        # Double-checked locking para thread-safety
+        with self._lock:
+            if self._handler_installed:
+                return
+            try:
+                handler = _DiagHandler(self)
+                handler.setLevel(logging.WARNING)
+                root = logging.getLogger()
+                for h in root.handlers:
+                    if isinstance(h, _DiagHandler):
+                        self._handler_installed = True
+                        return
+                root.addHandler(handler)
+                self._handler_installed = True
+            except Exception:
+                pass
 
     def install_thread_excepthook(self) -> None:
         """Captura excepciones no manejadas en threads."""
@@ -291,9 +323,7 @@ class DiagnosticsCollector:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _normalize_reject_reason(reason: str) -> str:
-    """Elimina valores numéricos específicos para agrupar razones similares."""
-    import re
-    # Quitar números: "var24h 13.2% > 12.0%" → "var24h > MAX_LONG"
+    """Elimina valores numéricos para agrupar razones similares."""
     r = re.sub(r"\d+\.?\d*%?", "X", reason)
     r = re.sub(r"\$[\d,.]+", "X", r)
     return r[:60].strip()
@@ -312,16 +342,15 @@ def _thread_status(last_ts: float, expected_interval: float) -> tuple[str, str]:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# PANEL RICH — build_diag_panel()
+# ESTILOS
 # ──────────────────────────────────────────────────────────────────────────────
 
 _LEVEL_STYLE: dict[str, str] = {
     "ERROR"  : "bold red",
     "WARN"   : "yellow",
-    "LOGIC"  : "bright_cyan",
+    "CIRCUIT": "bold red",   # FIX: ahora se alcanza — add_circuit_break usa level "CIRCUIT"
     "API"    : "magenta",
     "TRADE"  : "bright_white",
-    "CIRCUIT": "bold red",
     "INFO"   : "dim",
 }
 
@@ -335,86 +364,110 @@ _CAT_STYLE: dict[str, str] = {
 }
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# PANEL RICH — build_diag_panel()
+# ──────────────────────────────────────────────────────────────────────────────
+
 def build_diag_panel(state=None) -> Panel:
     """
     Construye el panel completo de diagnóstico para la vista [0].
     Tres secciones: Salud del Bot | Errores recientes | Filtros rechazados
+
+    FIX: usa Group en vez de Layout anidado en Panel.
+    Layout requiere acceso directo a dimensiones de consola;
+    dentro de un Panel no funciona correctamente.
     """
-    health    = diag.get_health()
-    events    = diag.get_events(max_n=40)
-    top_rej   = diag.get_top_rejections(top_n=8)
+    health  = diag.get_health()
+    events  = diag.get_events(max_n=40)
+    top_rej = diag.get_top_rejections(top_n=8)
 
     # ── Sección 1: Salud del bot ─────────────────────────────────────────────
-    health_lines = _build_health_section(health, state)
+    health_table = _build_health_section(health, state)
 
     # ── Sección 2: Tabla de eventos ──────────────────────────────────────────
     ev_table = _build_events_table(events)
 
     # ── Sección 3: Top filtros rechazados ────────────────────────────────────
-    rej_table = _build_rejections_table(top_rej, health)
+    rej_table = _build_rejections_table(top_rej)
 
-    # ── Combinar en layout ───────────────────────────────────────────────────
-    from rich.columns import Columns
-
-    body_parts = [
-        Panel(health_lines,  title="[bold]SALUD DEL BOT[/]",          border_style="dim",    expand=True),
-        Panel(ev_table,      title="[bold red]ERRORES EN TIEMPO REAL[/]", border_style="red",  expand=True),
-        Panel(rej_table,     title="[bold yellow]FILTROS MÁS RECHAZADOS[/]", border_style="yellow", expand=True),
-    ]
-
-    layout = Layout()
-    layout.split_column(
-        Layout(body_parts[0], name="health", size=6),
-        Layout(body_parts[1], name="events"),
-        Layout(body_parts[2], name="rejections", size=12),
+    body = Group(
+        Panel(health_table, title="[bold]SALUD DEL BOT[/]",
+              border_style="dim", expand=True),
+        Panel(ev_table,     title="[bold red]ERRORES EN TIEMPO REAL[/]",
+              border_style="red", expand=True),
+        Panel(rej_table,    title="[bold yellow]FILTROS MÁS RECHAZADOS[/]",
+              border_style="yellow", expand=True),
     )
 
     return Panel(
-        layout,
-        title="[bold red][0] DIAGNÓSTICO EN TIEMPO REAL[/]  [dim]— todos los errores, bugs y anomalías del bot[/]",
+        body,
+        title=(
+            "[bold red][0] DIAGNÓSTICO EN TIEMPO REAL[/]  "
+            "[dim]— errores, bugs y anomalías del bot[/]"
+        ),
         border_style="red",
         expand=True,
     )
 
 
 def _build_health_section(health: dict, state=None) -> Table:
+    """
+    Muestra 4 threads + señales + circuit breaks + API errors + trades.
+
+    FIX: usa state (LiveRankingState) como fuente de verdad para los timestamps
+    de threads cuando los heartbeats aún no han disparado (timestamp == 0.0).
+    """
+    # Complementar con timestamps del state si los heartbeats aún están a 0
+    if state is not None:
+        try:
+            if health.get("price_thread_last", 0.0) == 0.0:
+                health["price_thread_last"] = getattr(state, "last_price_update", 0.0)
+            if health.get("top20_thread_last", 0.0) == 0.0:
+                health["top20_thread_last"] = getattr(state, "last_top20_rescan", 0.0)
+            if health.get("full_thread_last", 0.0) == 0.0:
+                health["full_thread_last"]  = getattr(state, "last_full_rescan", 0.0)
+        except Exception:
+            pass
+
     t = Table(box=box.SIMPLE, show_header=False, expand=True, padding=(0, 1))
-    t.add_column("k", style="dim",   width=22)
-    t.add_column("v", style="white", width=22)
-    t.add_column("k2", style="dim",  width=22)
-    t.add_column("v2", style="white", width=22)
-    t.add_column("k3", style="dim",  width=22)
+    t.add_column("k",  style="dim",   width=20)
+    t.add_column("v",  style="white", width=20)
+    t.add_column("k2", style="dim",   width=20)
+    t.add_column("v2", style="white", width=20)
+    t.add_column("k3", style="dim",   width=20)
     t.add_column("v3", style="white")
 
-    # Thread status
-    p_txt, p_col = _thread_status(health["price_thread_last"], 5)
-    r_txt, r_col = _thread_status(health["top20_thread_last"], 60)
-    f_txt, f_col = _thread_status(health["full_thread_last"],  300)
-
+    # ── Fila 1: Threads de scanning ─────────────────────────────────────────
+    p_txt, p_col = _thread_status(health.get("price_thread_last", 0.0), 5)
+    r_txt, r_col = _thread_status(health.get("top20_thread_last", 0.0), 60)
+    f_txt, f_col = _thread_status(health.get("full_thread_last",  0.0), 300)
     t.add_row(
         "Price thread:",  Text(p_txt, style=p_col),
-        "Top20 rescan:", Text(r_txt, style=r_col),
-        "Full rescan:",  Text(f_txt, style=f_col),
+        "Top20 rescan:",  Text(r_txt, style=r_col),
+        "Full rescan:",   Text(f_txt, style=f_col),
     )
 
-    # Señales y circuit breaks
-    tot  = health["signals_approved"] + health["signals_rejected"]
-    rej_pct = (health["signals_rejected"] / tot * 100) if tot > 0 else 0
+    # ── Fila 2: Jenkins + API + Circuit breaks ────────────────────────────────
+    j_txt, j_col = _thread_status(health.get("jenkins_last", 0.0), 300)
+    api_col = "yellow" if health.get("api_errors_1h", 0) > 5 else "green"
+    cb_col  = "bold red" if health.get("circuit_breaks", 0) > 0 else "green"
+    t.add_row(
+        "Jenkins scan:",   Text(j_txt, style=j_col),
+        "API errors/1h:",  Text(str(health.get("api_errors_1h", 0)), style=api_col),
+        "Circuit breaks:", Text(str(health.get("circuit_breaks", 0)), style=cb_col),
+    )
+
+    # ── Fila 3: Señales + Trades activos ─────────────────────────────────────
+    tot     = health.get("signals_approved", 0) + health.get("signals_rejected", 0)
+    rej_pct = (health.get("signals_rejected", 0) / tot * 100) if tot > 0 else 0
     rej_col = "yellow" if rej_pct > 85 else ("green" if rej_pct < 70 else "white")
-    cb_col  = "bold red" if health["circuit_breaks"] > 0 else "green"
-    api_col = "yellow" if health["api_errors_1h"] > 5 else "green"
-
+    open_n  = max(0, health.get("trades_opened", 0) - health.get("trades_closed", 0))
     t.add_row(
-        "Aprobadas:", Text(str(health["signals_approved"]), style="green"),
-        "Rechazadas:", Text(f"{health['signals_rejected']} ({rej_pct:.0f}%)", style=rej_col),
-        "Circuit breaks:", Text(str(health["circuit_breaks"]), style=cb_col),
-    )
-
-    t.add_row(
-        "API errors/1h:", Text(str(health["api_errors_1h"]), style=api_col),
-        "Trades abiertos:", Text(str(health["trades_opened"] - health["trades_closed"]),
-                                  style="white"),
-        "Trades cerrados:", Text(str(health["trades_closed"]), style="white"),
+        "Aprobadas:",       Text(str(health.get("signals_approved", 0)), style="green"),
+        "Rechazadas:",      Text(f"{health.get('signals_rejected', 0)} ({rej_pct:.0f}%)",
+                                 style=rej_col),
+        "Trades abiertos:", Text(f"{open_n} / cerrados: {health.get('trades_closed', 0)}",
+                                 style="white"),
     )
 
     return t
@@ -428,34 +481,43 @@ def _build_events_table(events: list[DiagEvent]) -> Table:
         expand=True,
         padding=(0, 1),
     )
-    t.add_column("Hora",     width=8,  style="dim")
-    t.add_column("Nivel",    width=7)
-    t.add_column("Módulo",   width=14, style="dim")
-    t.add_column("Cat",      width=8)
-    t.add_column("Mensaje",  min_width=30)
-    t.add_column("Detalle",  style="dim", overflow="fold")
+    t.add_column("Hora",    width=8,  style="dim")
+    t.add_column("Nivel",   width=8)
+    t.add_column("Módulo",  width=14, style="dim")
+    t.add_column("Cat",     width=8)
+    t.add_column("Mensaje", min_width=30)
+    t.add_column("Detalle", style="dim", overflow="fold")
 
     if not events:
-        t.add_row("[dim]—[/]", "", "", "", "[dim]Sin eventos aún...[/]", "")
+        t.add_row("—", "", "", "", Text("Sin eventos aún...", style="dim"), "")
         return t
 
     for ev in reversed(events):   # más reciente primero
         lv_style = _LEVEL_STYLE.get(ev.level, "white")
         ct_style = _CAT_STYLE.get(ev.category, "white")
-        count_sfx = f" [dim](×{ev.count})[/]" if ev.count > 1 else ""
+
+        # FIX: Text.assemble() para combinar estilos sin markup literal en string
+        if ev.count > 1:
+            msg_cell = Text.assemble(
+                Text(ev.msg[:80], style=lv_style),
+                Text(f" (×{ev.count})", style="dim"),
+            )
+        else:
+            msg_cell = Text(ev.msg[:80], style=lv_style)
+
         t.add_row(
             ev.ts_str(),
-            Text(f"[{ev.level[:5]:<5}]", style=lv_style),
+            Text(f"[{ev.level[:6]:<6}]", style=lv_style),
             ev.module[:14],
             Text(ev.category[:7], style=ct_style),
-            Text(ev.msg[:80] + count_sfx, style=lv_style),
+            msg_cell,
             ev.detail[:40] if ev.detail else "",
         )
 
     return t
 
 
-def _build_rejections_table(top_rej: list, health: dict) -> Table:
+def _build_rejections_table(top_rej: list) -> Table:
     t = Table(
         box=box.SIMPLE,
         show_header=True,
@@ -463,13 +525,13 @@ def _build_rejections_table(top_rej: list, health: dict) -> Table:
         expand=True,
         padding=(0, 1),
     )
-    t.add_column("#",       width=3,  style="dim",    justify="right")
-    t.add_column("Razón de rechazo",  min_width=40)
-    t.add_column("Cant.", width=6,   justify="right")
-    t.add_column("Barra",  min_width=20)
+    t.add_column("#",                width=3,  style="dim", justify="right")
+    t.add_column("Razón de rechazo", min_width=40)
+    t.add_column("Cant.",            width=6,  justify="right")
+    t.add_column("Barra",            min_width=20)
 
     if not top_rej:
-        t.add_row("—", "[dim]Sin rechazos registrados aún[/]", "", "")
+        t.add_row("—", Text("Sin rechazos registrados aún", style="dim"), "", "")
         return t
 
     max_count = top_rej[0][1] if top_rej else 1

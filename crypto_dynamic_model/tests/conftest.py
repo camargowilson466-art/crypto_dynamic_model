@@ -100,6 +100,26 @@ def tmp_csv(tmp_path):
 
 
 @pytest.fixture
+def paper_trader_isolated(tmp_path):
+    """
+    PaperTrader con CSV y estado de riesgo aislados en tmp_path.
+    Usar en todos los tests que crean un PaperTrader para evitar
+    que los resultados de test contaminen paper_trades.csv de producción
+    y afecten el consecutive_loss del bot en vivo.
+    """
+    from trading.risk_engine  import RiskEngine
+    from trading.paper_trader import PaperTrader
+    csv_file = str(tmp_path / "paper_trades_test.csv")
+    pt = PaperTrader(RiskEngine(capital=1000.0), csv_path=csv_file)
+    # Anular persistencia de estado — los tests no deben leer/escribir data/
+    pt._save_open_trades  = lambda: None
+    pt._save_risk_state   = lambda: None
+    pt._load_open_trades  = lambda: None
+    pt._load_risk_state   = lambda: None
+    return pt
+
+
+@pytest.fixture
 def base_result():
     """
     Resultado base de analyze_symbol con valores neutros.

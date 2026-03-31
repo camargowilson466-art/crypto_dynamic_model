@@ -70,11 +70,36 @@ DEBUG_SCORING      = False
 
 # ── MEJORAS v5 ───────────────────────────────────────────────────
 # FIX PREDICTIVO 4: Rebalanceo de pesos — WEIGHT_MA nuevo (10%)
+# Mejora E: Los pesos son los valores por defecto. En tiempo real se leen de
+# calibration.json (generado por historical_bootstrap.py + Calibrator).
+# La función _get_pesos_calibrados() devuelve siempre un dict válido.
 WEIGHT_E            = 0.15   # Energia    (antes 0.20)
 WEIGHT_M            = 0.30   # Momentum   (antes 0.35)
 WEIGHT_A            = 0.20   # ATR compresion
 WEIGHT_V            = 0.25   # Volumen
 WEIGHT_MA           = 0.10   # Alineacion MA5>MA18>MA99 (NUEVO v5.2)
+
+
+def _get_pesos_calibrados() -> dict:
+    """
+    Mejora E: Lee calibration.json y retorna los pesos actualizados.
+    Fallback a los pesos por defecto si el archivo no existe o está corrupto.
+    Se llama en cada ciclo de scoring — el overhead es mínimo (lectura de ~500B).
+    """
+    import json as _json
+    import os as _os
+    _CALIB = "calibration.json"
+    # Intentar ruta relativa al CWD (donde corre el bot)
+    try:
+        if _os.path.exists(_CALIB):
+            with open(_CALIB, encoding="utf-8") as _f:
+                _data = _json.load(_f)
+            _p = _data.get("pesos", {})
+            if all(k in _p for k in ("M", "V", "A", "E", "MA")):
+                return _p
+    except Exception:
+        pass
+    return {"M": WEIGHT_M, "V": WEIGHT_V, "A": WEIGHT_A, "E": WEIGHT_E, "MA": WEIGHT_MA}
 WATCHLIST_ACCUM_MIN = 70
 SHOW_VAR_1H         = True
 SHOW_WATCHLIST      = True
@@ -185,6 +210,18 @@ MAX_WORKERS             = 6      # Hilos paralelos (Binance tolera ~10 req/s)
 HISTORY_FILE            = "scan_history.csv"
 SHOW_STREAK             = True   # Mostrar racha de apariciones consecutivas
 # ─────────────────────────────────────────────────────────────────
+
+# ── I1: ATR compression con duración (Mejora I1) ────────────────
+# El componente A ahora combina intensidad (60%) y duración (40%).
+# Umbral de compresión: ATR_actual < 70% del ATR medio histórico.
+ATR_COMPRESS_RATIO      = 0.70   # threshold de compresión (ATR < 70% del medio)
+ATR_COMPRESS_INTENS_W   = 0.60   # peso de la intensidad en el componente A final
+ATR_COMPRESS_DURA_W     = 0.40   # peso de la duración en el componente A final
+
+# I2: Piso mínimo de modificadores
+# Si el score base era alto, los modificadores no pueden bajar más del 40%.
+PISO_RELATIVO_SCORE     = 0.60   # score_final >= score_base * 0.60
+PISO_SCORE_BASE_MIN     = 65.0   # solo aplica si score_base >= 65
 
 
 # ----------------------------------------------------------------
@@ -322,7 +359,7 @@ def get_usdt_symbols(
     except Exception as exc:
         log.warning("Error cargando tickers: %s", exc)
         print(" ERROR")
-        return []
+        return [], []
 
     print(f" OK -- {len(tickers)} simbolos recibidos")
 
@@ -1410,6 +1447,7 @@ def _compute_metrics(
         "pump_start_price": pump_start_price,  # NUEVA FUNC 2
         "curv":             curv,              # ENHANCED
         "parab_label":      parab_label,       # ENHANCED
+        "atr_arr":          atr_arr,           # I1: array completo para duración de compresión
     }
 
 
@@ -1424,10 +1462,12 @@ def compute_scanner_score(
     vol_last:  float, vol_mean:  float,
     ma_score:  float = 0.0,
     symbol:    str   = "",
+    atr_arr:   "np.ndarray | None" = None,   # I1: array ATR para duración
 ) -> tuple[float, dict]:
     """
     Score ponderado 0-100.
     FIX PREDICTIVO 4: Score = WEIGHT_E*E + WEIGHT_M*M + WEIGHT_A*A + WEIGHT_V*V + WEIGHT_MA*MA
+    I1: Componente A combina intensidad (60%) y duración de compresión (40%).
     """
     if dZdt_std > 1e-12:
         sigmas       = (dZdt_last - dZdt_mean) / dZdt_std
@@ -1442,8 +1482,32 @@ def compute_scanner_score(
         momentum_score = float(max(50.0 + mom_pct * 5.0, 0.0))
 
     if atr_mean > 1e-12:
-        compression    = max((atr_mean - atr_last) / atr_mean, 0.0)
-        atr_comp_score = float(min(compression * 200.0, 100.0))
+        compression         = max((atr_mean - atr_last) / atr_mean, 0.0)
+        atr_intens_score    = float(min(compression * 200.0, 100.0))
+
+        # I1: Duración de compresión — contar velas consecutivas donde ATR < umbral
+        if atr_arr is not None and len(atr_arr) >= 4:
+            umbral_compress = atr_mean * ATR_COMPRESS_RATIO
+            # Contar desde el final hacia atrás cuántas velas cumplen ATR < umbral
+            duracion = 0
+            for _v in reversed(atr_arr):
+                if _v < umbral_compress:
+                    duracion += 1
+                else:
+                    break
+            # Tabla de duración → score
+            if   duracion < 4:  dur_score = 0.0
+            elif duracion < 8:  dur_score = 25.0
+            elif duracion < 16: dur_score = 60.0
+            elif duracion < 30: dur_score = 85.0
+            else:               dur_score = 100.0
+            # Blend: intensidad 60% + duración 40%
+            atr_comp_score = float(
+                atr_intens_score * ATR_COMPRESS_INTENS_W +
+                dur_score        * ATR_COMPRESS_DURA_W
+            )
+        else:
+            atr_comp_score = atr_intens_score
     else:
         atr_comp_score = 0.0
 
@@ -1465,13 +1529,14 @@ def compute_scanner_score(
             f"A={atr_comp_score:5.1f} V={volume_score:5.1f} MA={ma_score:5.1f}"
         )
 
-    # FIX PREDICTIVO 4: Incluir componente MA en el score total
+    # Mejora E: Usar pesos calibrados si calibration.json está disponible
+    _pesos = _get_pesos_calibrados()
     total = (
-        WEIGHT_E  * energy_score   +
-        WEIGHT_M  * momentum_score +
-        WEIGHT_A  * atr_comp_score +
-        WEIGHT_V  * volume_score   +
-        WEIGHT_MA * ma_score
+        _pesos["E"]  * energy_score   +
+        _pesos["M"]  * momentum_score +
+        _pesos["A"]  * atr_comp_score +
+        _pesos["V"]  * volume_score   +
+        _pesos["MA"] * ma_score
     )
 
     return float(total), {
@@ -1546,9 +1611,20 @@ def analyze_symbol(
 
     # FIX PREDICTIVO 2/3: Obtener ratio B/S y detectar muros en una sola llamada
     # NUEVA FUNC 2: ahora también retorna wall_price para calcular niveles
-    buy_ratio, has_wall, wall_size, wall_price = _fetch_orderbook_data(
+    _ob_buy_ratio, has_wall, wall_size, wall_price = _fetch_orderbook_data(
         exchange, symbol, current_price
     )
+
+    # C1: Reemplazar orderbook buy_ratio por taker volume real (Mejora C1)
+    # El taker ratio mide ejecuciones reales, no intenciones del OB.
+    # Fallback automático a 0.50 (neutro) si el endpoint no responde.
+    try:
+        from scanner.bs_taker import get_bs_ratio_combinado as _get_bs_taker
+        buy_ratio = _get_bs_taker(symbol)
+        log.debug("[BS_TAKER] %s → taker_ratio=%.3f (ob_ratio=%.3f)", symbol, buy_ratio, _ob_buy_ratio)
+    except Exception as _bse:
+        log.debug("[BS_TAKER] %s fallback ob: %s", symbol, _bse)
+        buy_ratio = _ob_buy_ratio
 
     # v5.4: Métricas de futuros (funding rate + OI change)
     fut_metrics    = get_futures_metrics(symbol)
@@ -1566,7 +1642,11 @@ def analyze_symbol(
         vol_mean  = metrics["vol_mean"],
         ma_score  = metrics["ma_score"],
         symbol    = symbol,
+        atr_arr   = metrics.get("atr_arr"),   # I1: duración de compresión
     )
+
+    # I2: Capturar score base ANTES de modificadores para aplicar piso después
+    score_base = score
 
     # FIX 7: Penalizar HIGH PUMP sin acumulacion previa (A%=0)
     no_accum_penalized = False
@@ -1597,15 +1677,28 @@ def analyze_symbol(
     if has_wall:
         score *= WALL_SCORE_PENALTY
 
-    # Senal desde score final ya penalizado
-    signal = score_to_signal(score)
-
     # Problema 3 (sesion anterior): Penalizar momentum alto sin ATR
     high_mom_no_atr = False
     if (components["momentum"] > HIGH_MOM_NO_ATR_M_THRESHOLD and
             components["atr_comp"] < HIGH_MOM_NO_ATR_A_THRESHOLD):
         score *= HIGH_MOM_NO_ATR_PENALTY
         high_mom_no_atr = True
+
+    # I2: Piso mínimo de modificadores — solo si el score base era alto (>= 65)
+    # Tokens con base alta no pueden ser demolidos más del 40% por los penalizadores.
+    # Tokens con base baja sí deben poder ser descartados totalmente.
+    if score_base >= PISO_SCORE_BASE_MIN:
+        piso = score_base * PISO_RELATIVO_SCORE
+        if score < piso:
+            log.debug("[I2_PISO] %s score %.1f → elevado a piso %.1f (base=%.1f)",
+                      symbol, score, piso, score_base)
+            score = piso
+
+    # Senal desde score final ya penalizado
+    signal = score_to_signal(score)
+
+    # Señal post-piso para momentum alto sin ATR (recalcular tras piso)
+    if high_mom_no_atr:
         signal = score_to_signal(score)
 
     # Problema 1 (sesion anterior): Degradar HIGH PUMP sin base solida
@@ -1675,6 +1768,37 @@ def analyze_symbol(
         except Exception:
             pass
 
+    # PTC NEW — actualizar cache de precios/señales para BasketManager
+    try:
+        update_price_cache(symbol, current_price)
+        update_signal_cache(symbol, signal)
+        update_score_cache(symbol, score)
+        update_atr_cache(symbol, metrics["atr_last"])
+    except Exception:
+        pass  # nunca crashear el scan por el cache
+
+    # ── Sprint 2: Score pre-pump (señales 5-15 min ANTES del movimiento) ─────
+    pre_pump_score = 0.0
+    pre_pump_label = "NORMAL"
+    try:
+        from crypto_pd_detector.analysis.pre_pump_predictor import PrePumpPredictor
+        _pp = PrePumpPredictor.analyze_rest_only(
+            symbol          = symbol,
+            oi_change_pct   = oi_change_pct,
+            funding_rate    = funding_rate,
+            buy_ratio       = buy_ratio,
+            vol_spike_ratio = metrics["vol_last"] / max(metrics["vol_mean"], 1e-9),
+            price_change_1h = var_1h,
+        )
+        pre_pump_score = _pp.score
+        pre_pump_label = _pp.label
+        # Upgrade de señal si el predictor detecta acumulación silenciosa
+        # y la señal actual no es ya una alerta fuerte
+        if _pp.label == "PRE-PUMP" and signal in ("ACCUMULATION", "NORMAL", "MOMENTUM BUILD"):
+            signal = "PRE-PUMP DETECTADO 🔮"
+    except Exception:
+        pass  # el predictor es opcional — nunca romper el scan
+
     return {
         "symbol":             symbol,
         "price":              current_price,
@@ -1721,8 +1845,10 @@ def analyze_symbol(
         "poc_4h":             round(jenkins.poc_4h, 8)         if jenkins else 0.0,
         "lev_sug":            jenkins.lev_sug                  if jenkins else 3,
         "jenkins_sym":        jenkins_sym,
+        # Sprint 2: pre-pump prediction
+        "pre_pump_score":     pre_pump_score,
+        "pre_pump_label":     pre_pump_label,
     }
-
 
 # ----------------------------------------------------------------
 #  FIX REVERSAL SCAN — SCAN DEDICADO PARA CANDIDATOS A REVERSION
@@ -2596,3 +2722,65 @@ def _plot_scanner(results: list[dict], top_z: int = 10) -> None:
 
     fig2.subplots_adjust(top=0.93)
     plt.show()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PTC NEW — Caché de precios y señales para BasketManager
+# Actualizado en cada ciclo de scan, NUNCA genera llamadas de red al leerlo.
+# Seguro para llamar dentro de locks del BasketManager.
+# ══════════════════════════════════════════════════════════════════════════════
+
+_ultimo_precio_por_token : dict = {}   # {symbol: float}
+_ultimo_signal_por_token : dict = {}   # {symbol: str}
+_ultimo_score_por_token  : dict = {}   # {symbol: float}
+_ultimo_atr_por_token    : dict = {}   # {symbol: float}
+
+
+def update_price_cache(symbol: str, precio: float) -> None:
+    """Llamar en cada iteracion del scan para mantener el cache fresco."""
+    _ultimo_precio_por_token[symbol] = precio
+
+
+def update_signal_cache(symbol: str, signal_type: str) -> None:
+    _ultimo_signal_por_token[symbol] = signal_type
+
+
+def update_score_cache(symbol: str, score: float) -> None:
+    _ultimo_score_por_token[symbol] = score
+
+
+def update_atr_cache(symbol: str, atr: float) -> None:
+    _ultimo_atr_por_token[symbol] = atr
+
+
+def get_last_price(symbol: str) -> float:
+    """
+    Devuelve el ultimo precio conocido del cache del scanner.
+    No hace llamadas de red — el scanner actualiza el cache cada ~60s.
+    Seguro para llamar dentro de locks.
+    Lanza KeyError si el simbolo nunca fue escaneado.
+    """
+    if symbol not in _ultimo_precio_por_token:
+        raise KeyError(f"Precio no disponible para {symbol} — token no escaneado aun")
+    return _ultimo_precio_por_token[symbol]
+
+
+def get_current_signal_type(symbol: str):
+    """Devuelve el tipo de senal mas reciente conocido para el token."""
+    return _ultimo_signal_por_token.get(symbol)
+
+
+def get_current_score(symbol: str):
+    """Devuelve el score mas reciente del token. None si no disponible."""
+    return _ultimo_score_por_token.get(symbol)
+
+
+def get_last_atr(symbol: str) -> float:
+    """
+    Devuelve el ultimo ATR conocido del cache.
+    Fallback: 2% del precio si no hay ATR en cache.
+    """
+    if symbol in _ultimo_atr_por_token and _ultimo_atr_por_token[symbol] > 0:
+        return _ultimo_atr_por_token[symbol]
+    precio = _ultimo_precio_por_token.get(symbol, 0)
+    return precio * 0.02 if precio > 0 else 0.0

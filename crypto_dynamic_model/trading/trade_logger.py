@@ -5,6 +5,7 @@ trade_logger.py — Registro CSV de todos los trades
 
 import csv
 import os
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -17,23 +18,28 @@ COLUMNS = [
     "timestamp_utc",  "event",          "symbol",        "direction",
     "signal_type",    "entry_price",    "exit_price",    "sl",
     "tp1",            "tp2",            "tp3",           "position_size",
-    "qty",            "pnl_usdt",       "pnl_pct",       "fees_usdt",
-    "rr_ratio",       "atr_entry",      "jens_score",    "entry_signal",
-    "entry_score",    "streak",         "hold_hours",    "capital_after",
-    "exit_reason",    "tp1_hit",        "tp2_hit",       "vol_regime",
-    "category",       "market_phase",   "daily_loss_pct","drawdown_pct",
-    "consecutive_losses",
-    "leverage",
-    "signal_price",     "max_price_seen",   "min_price_seen",   "quality_score",
+    "qty",            "pnl_usdt",       "pnl_pct",       "rr_ratio",
+    "atr_entry",      "jens_score",     "entry_signal",  "entry_score",
+    "streak",         "hold_hours",     "capital_after", "exit_reason",
+    "tp1_hit",        "tp2_hit",        "vol_regime",    "category",
+    "market_phase",   "daily_loss_pct", "drawdown_pct",  "consecutive_losses",
+    # Extended columns — appended after legacy fields to avoid header shift
+    "fees_usdt",      "leverage",
+    "signal_price",   "max_price_seen", "min_price_seen","quality_score",
 ]
 
 
 class TradeLogger:
 
+    _migrate_lock = threading.Lock()   # class-level: protege migración entre instancias
+
     def __init__(self, path: str = CSV_PATH):
         self.path = path
+        self._write_lock = threading.Lock()   # protege escrituras concurrentes al CSV
         if not os.path.exists(self.path):
             self._write_header()
+        else:
+            self._migrate_header_if_needed()
 
     def log_open(self, trade: "Trade", capital: float, phase: str = "") -> None:
         self._write_row(trade, "OPEN", capital, phase)
@@ -50,9 +56,111 @@ class TradeLogger:
         self._write_row(trade, "CLOSE", capital, phase,
                         daily_loss_pct, dd_pct, consec_loss)
 
+    def log_partial(
+        self,
+        trade       : "Trade",
+        event       : str,    # "PARTIAL_TP1" | "PARTIAL_TP2"
+        exit_price  : float,
+        qty_closed  : float,
+        partial_pnl : float,
+        partial_fees: float,
+        capital     : float,
+    ) -> None:
+        """S2-2: Registrar cierre parcial en TP1/TP2 en el CSV."""
+        from datetime import datetime, timezone
+        row = {
+            "timestamp_utc"     : datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            "event"             : event,
+            "symbol"            : trade.symbol,
+            "direction"         : trade.direction,
+            "signal_type"       : trade.signal_type,
+            "entry_price"       : trade.entry_price,
+            "exit_price"        : exit_price,
+            "sl"                : trade.sl,
+            "tp1"               : trade.tp1,
+            "tp2"               : trade.tp2,
+            "tp3"               : trade.tp3,
+            "position_size"     : trade.position_size,
+            "qty"               : qty_closed,
+            "pnl_usdt"          : round(partial_pnl, 4),
+            "pnl_pct"           : round(partial_pnl / (trade.position_size or 1) * 100, 4),
+            "rr_ratio"          : trade.rr_ratio,
+            "atr_entry"         : trade.atr_entry,
+            "jens_score"        : trade.jens_score,
+            "entry_signal"      : trade.entry_signal,
+            "entry_score"       : trade.entry_score,
+            "streak"            : trade.streak,
+            "hold_hours"        : round(trade.hold_hours(), 2),
+            "capital_after"     : capital,
+            "exit_reason"       : event,
+            "tp1_hit"           : trade.tp1_hit,
+            "tp2_hit"           : trade.tp2_hit,
+            "vol_regime"        : trade.vol_regime,
+            "category"          : trade.category,
+            "market_phase"      : "",
+            "daily_loss_pct"    : 0.0,
+            "drawdown_pct"      : 0.0,
+            "consecutive_losses": 0,
+            "fees_usdt"         : round(partial_fees, 6),
+            "leverage"          : getattr(trade, "leverage", 1),
+            "signal_price"      : getattr(trade, "signal_price", ""),
+            "max_price_seen"    : getattr(trade, "max_price_seen", ""),
+            "min_price_seen"    : getattr(trade, "min_price_seen", ""),
+            "quality_score"     : getattr(trade, "quality_score", ""),
+        }
+        with self._write_lock:
+            with open(self.path, "a", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, fieldnames=COLUMNS).writerow(row)
+
     def _write_header(self) -> None:
         with open(self.path, "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerow(COLUMNS)
+
+    def _migrate_header_if_needed(self) -> None:
+        """
+        Si el header del CSV no coincide con COLUMNS, hace backup y reescribe
+        el archivo con el header correcto Y transforma los datos existentes.
+
+        Transformación de filas en formato intermedio (fees_usdt en posición 15):
+          - Filas con 38 valores: fees_usdt estaba en pos 15, se mueve a pos 32.
+          - Filas con 32 valores: formato legacy sin fees_usdt, se dejan intactas
+            (se alinean correctamente con las primeras 32 columnas de COLUMNS).
+          - Otras longitudes: se preservan sin modificar.
+
+        Thread-safe: usa _migrate_lock para evitar doble migración concurrente.
+        """
+        with TradeLogger._migrate_lock:
+            try:
+                with open(self.path, "r", newline="", encoding="utf-8") as f:
+                    rows = list(csv.reader(f))
+                if not rows:
+                    return
+                if rows[0] == COLUMNS:
+                    return  # ya está actualizado
+
+                import shutil
+                shutil.copy2(self.path, self.path + ".bak")
+
+                new_data_rows = []
+                for row in rows[1:]:
+                    if len(row) == 38:
+                        # Formato intermedio: fees_usdt en pos 15, resto desplazado +1.
+                        # Transformar:  [0:15] + [16:33] + [row[15]] + [33:]
+                        # Resultado:    [0:15] (base) + [15:31] (rr→consec) + [32] (fees) + [33:] (ext)
+                        new_data_rows.append(
+                            row[:15] + row[16:33] + [row[15]] + row[33:]
+                        )
+                    else:
+                        # 32 cols (legacy) u otro: dejar intacto
+                        new_data_rows.append(row)
+
+                with open(self.path, "w", newline="", encoding="utf-8") as f:
+                    w = csv.writer(f)
+                    w.writerow(COLUMNS)
+                    w.writerows(new_data_rows)
+
+            except Exception:
+                pass  # graceful — un CSV corrupto no debe crashear el bot
 
     def _write_row(
         self,
@@ -105,5 +213,72 @@ class TradeLogger:
             "min_price_seen"    : getattr(t, "min_price_seen", ""),
             "quality_score"     : getattr(t, "quality_score", ""),
         }
-        with open(self.path, "a", newline="", encoding="utf-8") as f:
-            csv.DictWriter(f, fieldnames=COLUMNS).writerow(row)
+        with self._write_lock:
+            with open(self.path, "a", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, fieldnames=COLUMNS).writerow(row)
+
+        # Mejora E: También loggear al JSONL para el sistema de calibración
+        _jsonl_event = "OPEN" if event == "OPEN" else "CLOSE"
+        _hora_utc = datetime.now(timezone.utc).hour
+        if _jsonl_event == "OPEN":
+            _data = {
+                "id":             id(t),
+                "symbol":         t.symbol,
+                "side":           t.direction,
+                "score":          t.entry_score,
+                "score_M":        0.0,   # no disponible en cierre — bootstrap lo llena
+                "score_V":        0.0,
+                "score_A":        0.0,
+                "score_E":        0.0,
+                "score_MA":       0.0,
+                "bs_ratio":       0.0,   # no almacenado en Trade aún — placeholder
+                "atr_ratio":      t.atr_entry / t.entry_price if t.entry_price > 0 else 0,
+                "p_tp1_estimada": getattr(t, "p_tp1_entrada", 0.0),
+                "mom_dir":        t.mom_dir,
+                "btc_phase":      "",
+                "hora_utc":       _hora_utc,
+            }
+        else:
+            _data = {
+                "id":          id(t),
+                "symbol":      t.symbol,
+                "resultado":   t.exit_reason or event,
+                "pnl_usdt":    round(t.pnl_usdt, 4),
+                "duracion_seg": int(t.hold_hours() * 3600),
+            }
+        log_trade_event(_jsonl_event, _data)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Sistema de calibración — JSONL logger (Mejora E)
+# ─────────────────────────────────────────────────────────────────────────────
+
+import json
+from datetime import datetime as _dt, timezone as _tz
+
+TRADES_LOG_JSONL = "trades_log.jsonl"
+_jsonl_lock      = threading.Lock()
+
+
+def log_trade_event(event: str, data: dict, fuente: str = "real") -> None:
+    """
+    Registra un evento OPEN o CLOSE en trades_log.jsonl.
+
+    Args:
+        event:  'OPEN' | 'CLOSE'
+        data:   dict con los campos del trade relevantes para el evento
+        fuente: 'real' (bot en vivo) | 'historico' (bootstrap)
+    """
+    record = {
+        "ts":     _dt.now(_tz.utc).isoformat(),
+        "event":  event,
+        "fuente": fuente,
+        **data,
+    }
+    try:
+        with _jsonl_lock:
+            with open(TRADES_LOG_JSONL, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record, default=str) + "\n")
+    except Exception as _e:
+        import logging as _log
+        _log.getLogger(__name__).warning("[CALIB] log_trade_event fallo: %s", _e)
