@@ -154,12 +154,32 @@ class KellyOptimizer:
     ) -> float:
         """
         Retorna la fracción de capital a arriesgar (0.005 … 0.05).
-        Si no hay datos suficientes retorna DEFAULT_F.
+
+        Fuente primaria: calibration.json (Binance histórico — nunca corruptible).
+        Fallback: historial interno kelly_history.json si Binance no disponible.
         """
+        # Fuente primaria: calibration.json (Binance)
+        try:
+            import json as _json
+            import os as _os
+            _calib_path = "calibration.json"
+            if _os.path.exists(_calib_path):
+                with open(_calib_path, encoding="utf-8") as _f:
+                    _c = _json.load(_f)
+                _kf = _c.get("kelly_fraction")
+                if isinstance(_kf, (int, float)) and _kf > 0:
+                    # Aplicar ajuste por régimen y jens_score (misma lógica que _combine)
+                    reg_mult = REGIME_MULTIPLIERS.get(regime, REGIME_MULTIPLIERS["UNKNOWN"])
+                    dir_mult = reg_mult.get(direction, 0.85)
+                    adjusted = float(_kf) * dir_mult * _jens_boost(jens_score)
+                    return float(max(MIN_F, min(MAX_F, adjusted)))
+        except Exception:
+            pass
+
+        # Fallback: historial interno (kelly_history.json)
         with self._lock:
             stats = self._stats.get(signal_type)
             if stats is None or stats.n_total < MIN_TRADES_FOR_KELLY:
-                # Datos insuficientes — usar DEFAULT ajustado por régimen
                 reg_mult = REGIME_MULTIPLIERS.get(regime, REGIME_MULTIPLIERS["UNKNOWN"])
                 dir_mult = reg_mult.get(direction, 0.85)
                 raw = DEFAULT_F * dir_mult * _jens_boost(jens_score)

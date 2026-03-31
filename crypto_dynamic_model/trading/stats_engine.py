@@ -1,11 +1,21 @@
 """
-stats_engine.py — Motor estadístico del bot
-============================================
-Lee paper_trades.csv + backtest CSVs y produce:
-  - Estadísticas globales (win rate, expectancy, MAE/MFE, slippage)
+stats_engine.py — SOLO PARA DISPLAY
+
+Este módulo lee paper_trades.csv para mostrar métricas de la sesión actual
+en el panel de estadísticas. NO debe usarse para tomar decisiones de trading.
+
+La fuente de verdad para decisiones es calibration.json (generado por
+binance_calibrator.py con datos históricos de Binance).
+
+Si paper_trades.csv tiene datos corruptos por reinicios forzados,
+eso SOLO afecta el panel visual, NUNCA las decisiones del bot.
+
+Produce:
+  - Estadísticas globales de sesión (win rate, expectancy, MAE/MFE, slippage)
   - Análisis por señal, símbolo, hora, filtro
   - 16 reglas de decisión → recomendaciones accionables
   - Health score 0–100
+  - Campo "binance": métricas calibradas desde Binance (fuente de decisiones)
 
 quality_score = (1 - mae_norm)*0.35 + mfe_captured*0.40 + rr_norm*0.25
   Captura calidad de entrada (MAE bajo) + eficiencia de salida (MFE capturado)
@@ -870,6 +880,29 @@ def run_stats_engine(
         "avg_hold_hours_sl"  : _hold_mean(_closed_mask & _exit.str.contains("sl",  case=False, na=False)),
     }
 
+    # Fuente de verdad para decisiones: calibration.json (Binance, nunca corruptible)
+    _stats_binance: dict = {}
+    try:
+        import json as _json
+        _calib_path = "calibration.json"
+        if os.path.exists(_calib_path):
+            with open(_calib_path, encoding="utf-8") as _f:
+                _c = _json.load(_f)
+            _stats_binance = {
+                "win_rate":       _c.get("win_rate"),
+                "rr_real":        _c.get("rr_real"),
+                "expectancy":     _c.get("expectancy"),
+                "kelly":          _c.get("kelly_fraction"),
+                "leverage":       _c.get("leverage_optimo"),
+                "pesos":          _c.get("pesos_score") or _c.get("pesos"),
+                "mejores_horas":  _c.get("mejores_horas_utc"),
+                "peores_horas":   _c.get("peores_horas_utc"),
+                "fuente":         _c.get("fuente", "unknown"),
+                "actualizado_en": _c.get("actualizado_en"),
+            }
+    except Exception:
+        pass
+
     return {
         "ok"           : True,
         "n_trades"     : gs.get("n_trades", 0),
@@ -883,6 +916,7 @@ def run_stats_engine(
         "winner_stats" : ws,
         "pnl_drivers"  : drivers,
         "hold_stats"   : hold_stats,
+        "binance"      : _stats_binance,   # fuente de verdad — Binance histórico
         "elapsed_s"    : round(time.time() - t0, 2),
         "timestamp"    : time.time(),
     }

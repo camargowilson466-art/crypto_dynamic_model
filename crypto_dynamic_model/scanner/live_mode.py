@@ -1866,6 +1866,23 @@ def run_live_display(
         name="sector-detector",
         daemon=True,
     ))
+    # BINANCE CALIBRATOR: Thread 8 — Recalibración desde Binance cada 6 horas
+    def _recalibration_thread() -> None:
+        """Recalibra desde Binance cada 6 horas mientras el bot corre."""
+        stop_event.wait(timeout=6 * 3600)   # esperar 6 horas antes de primera ejecución
+        while not stop_event.is_set():
+            try:
+                from trading.binance_calibrator import calibrar_desde_binance
+                calibrar_desde_binance(exchange=exchange, dias=7, top_n=100, forzar=True)
+            except Exception as _e:
+                pass   # fallo silencioso — nunca crashear por recalibración
+            stop_event.wait(timeout=6 * 3600)
+
+    threads.append(threading.Thread(
+        target=_recalibration_thread,
+        name="binance-recalibrator",
+        daemon=True,
+    ))
     for t in threads:
         t.start()
 

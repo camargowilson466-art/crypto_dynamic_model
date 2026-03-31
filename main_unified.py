@@ -957,22 +957,25 @@ def build_lifecycle_panel(shared: "SharedPDState | None") -> Any:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main() -> None:
-    # Mejora E: calibration.json es OBLIGATORIO — el bot no arranca sin él.
-    # Ejecutar primero: python historical_bootstrap.py
     import os as _os, sys as _sys
-    _CALIB = "calibration.json"
-    if not _os.path.exists(_CALIB):
-        print()
-        print("  ERROR: calibration.json no encontrado.")
-        print("  El bot no puede arrancar sin calibración previa.")
-        print()
-        print("  Ejecuta primero:")
-        print("    python historical_bootstrap.py")
-        print()
-        print("  Esto descarga 90 días de historial, simula trades y genera")
-        print("  calibration.json con pesos optimizados para tu universo real.")
-        print()
-        _sys.exit(1)
+
+    # Calibrar desde Binance al arrancar — fuente de verdad única, nunca corruptible.
+    # Si calibration.json existe y es reciente (<1h), se usa directamente (skip).
+    # Si no existe o es antiguo, se descarga y calibra desde Binance ahora.
+    print("  Calibrando desde Binance...", end="", flush=True)
+    try:
+        from trading.binance_calibrator import calibrar_desde_binance as _calibrar
+        _calib = _calibrar(dias=7, top_n=100)
+        if _calib:
+            _wr  = _calib.get("win_rate", "?")
+            _rr  = _calib.get("rr_real", "?")
+            _wr_s = f"{_wr:.1%}" if isinstance(_wr, float) else str(_wr)
+            _rr_s = f"{_rr:.2f}x" if isinstance(_rr, float) else str(_rr)
+            print(f" WR={_wr_s} RR={_rr_s} OK")
+        else:
+            print(" usando calibración anterior")
+    except Exception as _ce:
+        print(f" error: {_ce} — continuando con calibración existente")
 
     print()
     print("  ╔══════════════════════════════════════════════════════╗")

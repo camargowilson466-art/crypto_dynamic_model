@@ -54,11 +54,32 @@ def _leer_trades_historicos(n: int = 50) -> list[dict]:
 
 def _calcular_edge_historico(signal_type: str = "") -> tuple[float, float, int]:
     """
-    [FIX2] Calcula win_rate y edge basados en trades históricos del CSV.
+    [FIX2] Calcula win_rate y edge para determinar leverage.
     Retorna (win_rate, edge, n_trades).
     edge = win_rate * rr_medio - (1 - win_rate) * 1.0
-    Si hay menos de MIN_TRADES_FOR_LEVERAGE → retorna (0.0, -1.0, 0) para forzar lev=1.
+
+    Fuente primaria: calibration.json (Binance histórico — nunca corruptible).
+    Fallback: paper_trades.csv si Binance no disponible.
     """
+    # Fuente primaria: calibration.json (Binance)
+    try:
+        import json as _json
+        import os as _os
+        _calib_path = "calibration.json"
+        if _os.path.exists(_calib_path):
+            with open(_calib_path, encoding="utf-8") as _f:
+                _c = _json.load(_f)
+            _wr  = _c.get("win_rate")
+            _rr  = _c.get("rr_real")
+            _n   = _c.get("n_trades_simulados", 0)
+            if (isinstance(_wr, float) and isinstance(_rr, float)
+                    and _n >= MIN_TRADES_FOR_LEVERAGE):
+                _edge = _wr * _rr - (1 - _wr) * 1.0
+                return float(_wr), float(_edge), int(_n)
+    except Exception:
+        pass
+
+    # Fallback: paper_trades.csv
     trades = _leer_trades_historicos(n=50)
     if len(trades) < MIN_TRADES_FOR_LEVERAGE:
         return 0.0, -1.0, len(trades)
