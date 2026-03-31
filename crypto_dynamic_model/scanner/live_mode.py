@@ -1097,11 +1097,6 @@ def top20_rescan_thread(
                             _mom   = row.get("mom_dir", "?")
                             _stk   = row.get("streak", 0)
                             _v24   = row.get("var_24h", 0.0)
-                            # [DEBUG] Log SIEMPRE — NORMAL y no-NORMAL — para diagnóstico
-                            if _sig == "NORMAL":
-                                print(f"[DEBUG][FLUJO] {sym:20s} | NORMAL score={_score:.1f} mom={_mom} v24={_v24:.1f}% → sin señal")
-                            else:
-                                print(f"[DEBUG][FLUJO] {sym:20s} | {_sig:25s} score={_score:.1f} mom={_mom} v24={_v24:.1f}% streak={_stk}")
                             try:
                                 _result = paper_trader.process_signal(row, jens, df=df_1d)
                                 if _result and not _result.get("opened"):

@@ -482,6 +482,44 @@ def main() -> None:
     # Thread del monitor de basket — cada 15 s, daemon
     import threading as _threading
 
+    # ── Stats Engine bridge (thread-safe) ──────────────────────────────────────
+    class _SharedStatsState:
+        def __init__(self):
+            self._lock    = _threading.Lock()
+            self._result  = {}
+            self._running = True
+            self._trigger = _threading.Event()
+        def write(self, r):
+            with self._lock:
+                self._result = r
+        def read(self):
+            with self._lock:
+                return dict(self._result)
+        def trigger(self):
+            self._trigger.set()
+        def stop(self):
+            with self._lock:
+                self._running = False
+            self._trigger.set()
+        @property
+        def running(self):
+            with self._lock:
+                return self._running
+
+    def _stats_engine_thread(shared, interval_s=300):
+        try:
+            from trading.stats_engine import run_stats_engine
+        except ImportError:
+            return
+        while shared.running:
+            shared._trigger.clear()
+            try:
+                shared.write(run_stats_engine())
+            except Exception as _e:
+                shared.write({"ok": False, "error": str(_e), "n_trades": 0,
+                              "global": {}, "recs": [], "health": 0})
+            shared._trigger.wait(timeout=interval_s)
+
     def _basket_monitor_loop(stop_ev: "_threading.Event") -> None:
         import logging as _lg
         _log = _lg.getLogger("ptc.monitor")
@@ -541,6 +579,14 @@ def main() -> None:
     )
     _harvest_thread.start()
 
+    # Stats Engine — recalcula estadísticas cada 5 minutos o tras cierre de trade
+    shared_stats = _SharedStatsState()
+    _se_thread = _threading.Thread(
+        target=_stats_engine_thread, args=(shared_stats, 300),
+        name="stats-engine", daemon=True,
+    )
+    _se_thread.start()
+
     while True:
         # FIX REVERSAL LIVE: run_scanner ahora retorna (results, reversal_extra)
         # reversal_extra = tokens con var24h > 12% para el panel de reversiones
@@ -566,7 +612,8 @@ def main() -> None:
                 run_live_display(exchange, results,
                                  reversal_extra=reversal_extra,
                                  paper_trader=paper_trader,
-                                 basket_manager=basket_manager)
+                                 basket_manager=basket_manager,
+                                 shared_stats=shared_stats)
 
         # Menu interactivo post-scan (unico punto de decision del usuario)
         action = post_scan_menu(exchange, results)

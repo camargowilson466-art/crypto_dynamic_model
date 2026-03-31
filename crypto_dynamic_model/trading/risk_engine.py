@@ -352,19 +352,6 @@ class RiskEngine:
         """
         self._check_daily_reset()
 
-        # [DEBUG] Log de entrada para diagnóstico — eliminar cuando bot funcione
-        _dbg_sym    = scanner_row.get("symbol", "?")
-        _dbg_signal = scanner_row.get("signal", "?")
-        _dbg_jens   = scanner_row.get("jens_score", 0.0)
-        _dbg_mom    = scanner_row.get("mom_dir", "?")
-        _dbg_v24    = scanner_row.get("var_24h", 0.0)
-        _dbg_bs     = scanner_row.get("buy_ratio", 0.5)
-        _dbg_streak = scanner_row.get("streak", 0)
-        _dbg_fuerza = scanner_row.get("fuerza_v", 0.0)
-        print(f"[DEBUG][GATE_IN] {_dbg_sym:20s} | signal={_dbg_signal!r:25s} "
-              f"jens={_dbg_jens:.0f} mom={_dbg_mom} v24={_dbg_v24:.1f}% "
-              f"bs={_dbg_bs:.2f} streak={_dbg_streak} fuerza={_dbg_fuerza:.2f}")
-
         # 0. Blacklist de tokens
         _sym = scanner_row.get("symbol", "")
         _base = _sym.replace("/USDT:USDT", "").replace("/USDT", "").upper()
@@ -589,8 +576,7 @@ class RiskEngine:
                 )
             elif self.paper_mode:
                 # [FIX1] Paper mode + sector inactivo → tratar como UNKNOWN, continuar
-                print(f"[GATE10c][PAPER] {symbol} Pipeline B sector={_sector} "
-                      f"inactivo — continuando como UNKNOWN para acumular historial")
+                pass
             else:
                 # Producción + sector inactivo → rechazar
                 if _sector_activation is None:

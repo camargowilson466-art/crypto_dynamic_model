@@ -336,9 +336,6 @@ class PaperTrader:
         [FIX_ADICIONAL] Valida que la señal tenga campos y rangos correctos.
         Evita crashes silenciosos por None o valores fuera de rango.
         """
-        print(f"[VALIDACION] {row.get('symbol')} — "
-              f"buy_ratio={row.get('buy_ratio')} "
-              f"atr_last={row.get('atr_last')}")
         for campo in PaperTrader._CAMPOS_REQUERIDOS:
             if campo not in row:
                 return False, f"campo_faltante:{campo}"
