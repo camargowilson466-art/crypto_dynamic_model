@@ -1034,6 +1034,33 @@ def main() -> None:
     se_thread.start()
     print("  Stats Engine iniciado en background (cada 5 min)")
 
+    # ── Harvest Cycle — Módulo 8 (ciclos rápidos parabólicos) ────────────
+    try:
+        from trading.harvest_cycle import HarvestCycleManager, register_instance as _hc_register
+        harvest_manager = HarvestCycleManager(capital=200.0)
+        _hc_register(harvest_manager)
+        print("  HarvestCycle activo (capital=200 USDT, target=+$1, sl=-$1)")
+    except Exception as _he:
+        harvest_manager = None
+        print(f"  HarvestCycle no disponible: {_he}")
+
+    def _harvest_loop(stop_ev: threading.Event) -> None:
+        import logging as _lg
+        _log_h = _lg.getLogger("harvest.monitor")
+        while not stop_ev.is_set():
+            if harvest_manager is not None:
+                try:
+                    harvest_manager.tick()
+                except Exception as _e:
+                    _log_h.error("harvest tick: %s", _e)
+            stop_ev.wait(timeout=1)
+
+    _harvest_stop = threading.Event()
+    threading.Thread(
+        target=_harvest_loop, args=(_harvest_stop,),
+        name="harvest-cycle", daemon=True,
+    ).start()
+
     # ── Conectar Binance REST (Bot 1) ─────────────────────────────────────
     print("  Conectando a Binance (REST)...", end="", flush=True)
     exchange = connect()

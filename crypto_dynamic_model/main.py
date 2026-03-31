@@ -459,7 +459,19 @@ def main() -> None:
     #        El unico punto de interaccion es el menu post-scan al finalizar.
     print(f"\n  Iniciando scanner de momentum...")
 
-    risk_engine  = RiskEngine(capital=1000.0)
+    # ── Configuración de sesión ──────────────────────────────────
+    _capital = 1000.0
+    try:
+        from scanner.session_config import ask_session_config, save_session_config
+        _cfg = ask_session_config()
+        save_session_config(_cfg)
+        _capital = _cfg.get("capital", 1000.0)
+    except (KeyboardInterrupt, EOFError):
+        print("\n  Cancelado — usando capital por defecto 1000 USDT")
+    except Exception:
+        pass
+
+    risk_engine  = RiskEngine(capital=_capital)
     paper_trader = PaperTrader(risk_engine=risk_engine, fresh_start=True)
 
     # ── PTC — Portfolio Trailing Capture ─────────────────────────
