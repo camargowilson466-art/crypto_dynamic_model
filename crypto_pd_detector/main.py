@@ -28,6 +28,8 @@ from analysis.pattern_scorer import AnalysisResult, score_pattern
 from analysis.phase_detector import MarketPhase, PhaseDetector
 from analysis.volume_forensics import analyze_volume
 from analysis.momentum_filter import run_momentum_filter
+from analysis.pre_pump_predictor import PrePumpPredictor
+from analysis.post_pump_analyzer import PostPumpAnalyzer
 from data.fetcher import BinanceFetcher, Kline, OrderBook
 from data.market_data import market_cache
 from data.onchain import fetch_onchain
@@ -177,6 +179,9 @@ class Orchestrator:
         self._session: aiohttp.ClientSession | None = None
         self._btc_price_ref: float = 0.0
         self._last_analyze: dict[str, float] = {}  # symbol → epoch of last _analyze() call
+        # Pre-pump y post-pump analyzers (una instancia por Orchestrator, stateless)
+        self._pre_pump_predictor = PrePumpPredictor()
+        self._post_pump_analyzer = PostPumpAnalyzer()
 
     async def start(self) -> None:
         setup_logging()
@@ -437,6 +442,58 @@ class Orchestrator:
             oi_history=list(store.oi_history),
         )
 
+        # ------------------------------------------------------------------
+        # Pre-pump prediction (siempre, para todas las fases)
+        # ------------------------------------------------------------------
+        try:
+            pre_pump_result = self._pre_pump_predictor.analyze(symbol, store)
+            if pre_pump_result.score >= 50:
+                logger.debug(
+                    "[PRE-PUMP] %s score=%.0f label=%s signals=%d",
+                    symbol, pre_pump_result.score,
+                    pre_pump_result.label, pre_pump_result.n_signals_active,
+                )
+        except Exception as _pp_err:
+            logger.debug("[PRE-PUMP] %s error: %s", symbol, _pp_err)
+            pre_pump_result = None
+
+        # ------------------------------------------------------------------
+        # Post-pump analysis (solo en fases post-pump relevantes)
+        # ------------------------------------------------------------------
+        post_pump_result = None
+        _post_pump_phases = (
+            MarketPhase.PUMP,
+            MarketPhase.DISTRIBUTION,
+            MarketPhase.DUMP,
+        )
+        try:
+            if phase_result.phase in _post_pump_phases and len(klines_1m) >= 20:
+                post_pump_result = self._post_pump_analyzer.analyze(
+                    symbol        = symbol,
+                    klines        = klines_1m,
+                    current_price = klines_1m[-1].close,
+                    phase_result  = phase_result,
+                )
+                if post_pump_result.has_data and post_pump_result.wyckoff.detected != "NONE":
+                    logger.debug(
+                        "[POST-PUMP] %s wyckoff=%s conf=%.0f%% echo=%.0f%%",
+                        symbol,
+                        post_pump_result.wyckoff.detected,
+                        post_pump_result.wyckoff.confidence * 100,
+                        post_pump_result.echo.probability * 100,
+                    )
+            elif phase_result.price_from_peak_pct < -5.0:
+                # Análisis estimado: precio ya bajó del pico pero sin klines suficientes
+                post_pump_result = self._post_pump_analyzer.analyze_estimated(
+                    symbol                  = symbol,
+                    current_price           = klines_1m[-1].close,
+                    price_from_ignition_pct = phase_result.price_from_ignition_pct,
+                    price_from_peak_pct     = phase_result.price_from_peak_pct,
+                    phase_name              = phase_result.phase.name,
+                )
+        except Exception as _ppa_err:
+            logger.debug("[POST-PUMP] %s error: %s", symbol, _ppa_err)
+
         # Market context
         btc_store = self.fetcher.get_store("BTCUSDT")
         btc_moving = False
@@ -474,6 +531,8 @@ class Orchestrator:
             ob_result=ob_result,
             social=social,
             onchain=onchain,
+            pre_pump_result  = pre_pump_result,
+            post_pump_result = post_pump_result,
         )
 
         # Update dashboard

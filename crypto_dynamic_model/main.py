@@ -472,7 +472,7 @@ def main() -> None:
         pass
 
     risk_engine  = RiskEngine(capital=_capital)
-    paper_trader = PaperTrader(risk_engine=risk_engine, fresh_start=True)
+    paper_trader = PaperTrader(risk_engine=risk_engine, fresh_start=False)
 
     # ── PTC — Portfolio Trailing Capture ─────────────────────────
     pool_capital_tracker = PoolCapitalTracker(

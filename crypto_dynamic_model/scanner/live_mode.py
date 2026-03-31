@@ -2049,13 +2049,8 @@ def run_live_display(
         for t in threads:
             t.join(timeout=6)   # esperar max 6s a que terminen el ciclo actual
         if paper_trader is not None and paper_trader.open:
-            n = paper_trader.close_all_at_market(exchange=exchange)
-            console.print(f"[yellow]  {n} posicion(es) cerrada(s) al detener el bot.[/]")
-            if n > 0 and shared_stats is not None:
-                try:
-                    shared_stats._trigger.set()
-                except Exception:
-                    pass
+            n = len(paper_trader.open)
+            console.print(f"[yellow]  {n} posicion(es) preservadas — se recargarán en el próximo inicio.[/]")
         _print_session_summary(paper_trader, state, console)
 
     if reset_event.is_set():

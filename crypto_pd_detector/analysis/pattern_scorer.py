@@ -54,6 +54,21 @@ class AnalysisResult:
     overall_confidence: float = 0.0
     volume_spike_ratio: float = 1.0      # raw spike_ratio from volume_forensics (for VOL column)
 
+    # Pre-pump enrichment (PrePumpPredictor)
+    pre_pump_score:  float = 0.0         # 0-100
+    pre_pump_label:  str   = "NORMAL"    # PRE-PUMP | WATCH | NORMAL
+    cvd_divergence:  float = 0.0         # CVD divergence strength
+    ask_drain_pct:   float = 0.0         # ask-side drain %
+
+    # Post-pump enrichment (PostPumpAnalyzer)
+    post_pump_wyckoff:      str   = "NONE"   # UTAD | SOW | LPSY | DISTRIBUTION | NONE
+    post_pump_wyckoff_conf: float = 0.0
+    post_pump_fib_support:  float = 0.0      # nearest Fibonacci support price
+    post_pump_fib_ratio:    float = 0.0      # nearest Fibonacci ratio (e.g. 0.618)
+    echo_bounce_prob:       float = 0.0      # probability of echo bounce [0-1]
+    echo_bounce_target:     float = 0.0      # target price for echo1
+    pump_move_pct:          float = 0.0      # total pump magnitude %
+
 
 def score_pattern(
     symbol: str,
@@ -64,6 +79,8 @@ def score_pattern(
     ob_result: OrderBookAnalysisResult,
     social: SocialData,
     onchain: OnchainData,
+    pre_pump_result=None,   # Optional[PrePumpResult]
+    post_pump_result=None,  # Optional[PostPumpResult]
 ) -> AnalysisResult:
     """Build the unified AnalysisResult from all sub-results."""
 
@@ -119,6 +136,28 @@ def score_pattern(
     )
 
     # ------------------------------------------------------------------
+    # Pre-pump boost: early accumulation signals increase alert sensitivity
+    # ------------------------------------------------------------------
+    if pre_pump_result is not None and pre_pump_result.score >= 50:
+        if phase_result.phase in (MarketPhase.ACCUMULATION, MarketPhase.IGNITION):
+            # Proportional boost: score=50 → +0, score=100 → +0.15
+            boost = (pre_pump_result.score - 50.0) / 50.0 * 0.15
+            overall_confidence = min(1.0, overall_confidence + boost)
+
+    # ------------------------------------------------------------------
+    # Post-pump Wyckoff boost: UTAD/SOW improve SHORT confidence
+    # ------------------------------------------------------------------
+    if post_pump_result is not None and post_pump_result.has_data:
+        wyckoff_phase = post_pump_result.wyckoff.detected
+        if wyckoff_phase in ("UTAD", "SOW"):
+            if phase_result.phase in (MarketPhase.DISTRIBUTION, MarketPhase.DUMP):
+                overall_confidence = min(1.0, overall_confidence + 0.08)
+        elif wyckoff_phase == "LPSY":
+            # LPSY = last point of supply — best SHORT entry but before dump
+            if phase_result.phase == MarketPhase.DISTRIBUTION:
+                overall_confidence = min(1.0, overall_confidence + 0.05)
+
+    # ------------------------------------------------------------------
     # Action and trade levels
     # ------------------------------------------------------------------
     action, entry, stop, targets, rr, size_pct = _determine_action(
@@ -138,6 +177,48 @@ def score_pattern(
     all_signals.extend(class_result.signals_fired)
     all_signals.extend(vol_result.triggered)
     all_signals.extend(ob_result.triggered)
+
+    # Pre-pump enrichment signals
+    _pre_pump_score = 0.0
+    _pre_pump_label = "NORMAL"
+    _cvd_div = 0.0
+    _ask_drain = 0.0
+    if pre_pump_result is not None:
+        _pre_pump_score = pre_pump_result.score
+        _pre_pump_label = pre_pump_result.label
+        _cvd_div   = pre_pump_result.cvd_divergence_strength
+        _ask_drain = pre_pump_result.ask_drain_pct
+        if pre_pump_result.score >= 50:
+            all_signals.append(
+                f"PRE_PUMP:{pre_pump_result.label}({pre_pump_result.score:.0f})"
+            )
+        if pre_pump_result.cvd_signal.active:
+            all_signals.append(f"CVD_DIV:{pre_pump_result.cvd_signal.reason}")
+        if pre_pump_result.ask_signal.active:
+            all_signals.append(f"ASK_DRAIN:{pre_pump_result.ask_signal.reason}")
+
+    # Post-pump enrichment signals
+    _wyckoff      = "NONE"
+    _wyckoff_conf = 0.0
+    _fib_support  = 0.0
+    _fib_ratio    = 0.0
+    _echo_prob    = 0.0
+    _echo_target  = 0.0
+    _pump_move    = 0.0
+    if post_pump_result is not None and post_pump_result.has_data:
+        _wyckoff      = post_pump_result.wyckoff.detected
+        _wyckoff_conf = post_pump_result.wyckoff.confidence
+        _pump_move    = post_pump_result.pump_move_pct
+        _echo_prob    = post_pump_result.echo.probability
+        _echo_target  = post_pump_result.echo.target_echo1
+        if post_pump_result.fibonacci is not None:
+            _fib_ratio, _fib_support = post_pump_result.fibonacci.nearest_support
+        if _wyckoff != "NONE":
+            all_signals.append(f"WYCKOFF:{_wyckoff}(conf={_wyckoff_conf:.0%})")
+        if post_pump_result.echo.label in ("PROBABLE", "CONFIRMADO"):
+            all_signals.append(
+                f"ECHO_BOUNCE:{post_pump_result.echo.label}({_echo_prob:.0%})"
+            )
 
     return AnalysisResult(
         symbol=symbol,
@@ -159,6 +240,19 @@ def score_pattern(
         risk_reward=rr,
         overall_confidence=overall_confidence,
         volume_spike_ratio=vol_result.spike_ratio,
+        # Pre-pump
+        pre_pump_score  = _pre_pump_score,
+        pre_pump_label  = _pre_pump_label,
+        cvd_divergence  = _cvd_div,
+        ask_drain_pct   = _ask_drain,
+        # Post-pump
+        post_pump_wyckoff      = _wyckoff,
+        post_pump_wyckoff_conf = _wyckoff_conf,
+        post_pump_fib_support  = _fib_support,
+        post_pump_fib_ratio    = _fib_ratio,
+        echo_bounce_prob       = _echo_prob,
+        echo_bounce_target     = _echo_target,
+        pump_move_pct          = _pump_move,
     )
 
 

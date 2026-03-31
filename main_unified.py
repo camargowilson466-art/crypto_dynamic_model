@@ -1007,7 +1007,7 @@ def main() -> None:
     # Crear paper_trader antes de lanzar Bot 2 para poder pasarlo al thread
     # (PaperTrader no necesita exchange — solo carga estado desde disco)
     risk_engine         = RiskEngine(capital=cfg["capital"])
-    paper_trader        = PaperTrader(risk_engine=risk_engine, fresh_start=True)
+    paper_trader        = PaperTrader(risk_engine=risk_engine, fresh_start=False)
     pool_capital        = PoolCapitalTracker(capital_total=cfg["capital"])
     basket_manager      = BasketManager(pool_capital_tracker=pool_capital, risk_engine=risk_engine)
     basket_manager.on_startup()

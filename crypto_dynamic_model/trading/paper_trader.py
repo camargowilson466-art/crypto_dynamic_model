@@ -544,6 +544,7 @@ class PaperTrader:
                     with self._lock:
                         if symbol in self.open:
                             self.open.pop(symbol)
+                            self.risk.n_open_trades = max(0, self.risk.n_open_trades - 1)
                         self._save_open_trades()
                 continue  # sin precio en este ciclo → saltar (o ya cerrado)
             trade.current_price  = price
@@ -592,6 +593,7 @@ class PaperTrader:
                 with self._lock:
                     if symbol in self.open:   # P2-C: guard contra double-pop
                         self.open.pop(symbol)
+                        self.risk.n_open_trades = max(0, self.risk.n_open_trades - 1)
                     self._save_open_trades()
 
         # P3-B: persistir estado en cada ciclo (no solo al abrir/cerrar)
@@ -1141,7 +1143,8 @@ class PaperTrader:
                     continue  # ya cerrado por update_all en el ínterin
                 price = prices.get(symbol, trade.current_price)
                 self._close(trade, price, reason="BOT_EXIT", pct=1.0)
-                self.open.pop(symbol, None)
+                if self.open.pop(symbol, None) is not None:
+                    self.risk.n_open_trades = max(0, self.risk.n_open_trades - 1)
                 n_closed += 1
 
         # Eliminar JSON de trades abiertos — ya no quedan posiciones pendientes

@@ -693,7 +693,7 @@ class RiskEngine:
             )
         else:
             sl_mult  = self._get_sl_mult(atr, price)
-            tp1_mult = max(TP1_ATR_MULT, sl_mult + 1.0)   # [FIX2] EXTREME: TP1≥SL+1× garantiza RR>1.0
+            tp1_mult = max(TP1_ATR_MULT, sl_mult * 1.5)   # [FIX-RR] garantiza RR≥1.5× en todos los regímenes
             levels   = self._calculate_levels(price, atr, sl_mult, direction, tp1_mult=tp1_mult)
 
         rr = levels["rr_ratio"]
@@ -1104,7 +1104,7 @@ class RiskEngine:
         self.capital          += pnl_usdt
         self.capital_peak      = max(self.capital_peak, self.capital)
         self.daily_loss_usdt  += min(0.0, pnl_usdt)
-        self.n_open_trades     = max(0, self.n_open_trades - 1)
+        # n_open_trades: gestionado por PaperTrader bajo self._lock (atómico con pop())
 
         if not won:
             self.consecutive_loss += 1

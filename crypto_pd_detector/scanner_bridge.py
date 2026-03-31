@@ -1,91 +1,97 @@
 """
-scanner_bridge.py — Integra el scanner del Bot A como fuente de watchlist.
+scanner_bridge.py — Integra el scanner del Bot A (crypto_dynamic_model) como
+fuente de watchlist para el P&D Detector.
 
 Corre el scanner síncrono de Bot A en un thread executor para no bloquear
-el event loop del P&D Detector. Los símbolos con score > SCORE_THRESHOLD
-se pasan a fetcher.update_watchlist() automáticamente.
+el event loop del P&D Detector. Los símbolos con score > umbral se pasan a
+fetcher.update_watchlist() automáticamente.
+
+El path a Bot A se resuelve de forma RELATIVA al directorio de este archivo:
+  scanner_bridge.py está en:  crypto_pd_detector/
+  Bot A (crypto_dynamic_model) está en: ../crypto_dynamic_model/
+
+No se hardcodea ninguna ruta absoluta.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 import os
+import sys
 
 logger = logging.getLogger(__name__)
 
-# Agregar la ruta del Bot A al path para importar sus módulos
-_BOT_A_PATH = r"C:\Users\camar\Documents\Bots\Antes del Momentum\altcoin_momentum_scanner"
+# ── Auto-detección de la ruta de Bot A (relativa a este archivo) ──────────────
+_THIS_DIR   = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT  = os.path.normpath(os.path.join(_THIS_DIR, ".."))
+_BOT1_ROOT  = os.path.normpath(os.path.join(_REPO_ROOT, "crypto_dynamic_model"))
+
+# Umbral mínimo de score del scanner de Bot A para incluir en la watchlist
+_SCORE_MIN = 45
 
 
 def _run_scanner_sync() -> list[str]:
-    import importlib.util
+    """
+    Corre el scanner de Bot A (momentum_scanner.run_scanner) de forma síncrona.
+    Retorna lista de símbolos limpios (ej: ["BTCUSDT", "ETHUSDT", ...]).
+    Retorna [] ante cualquier error (graceful fallback).
+    """
+    # Asegurar que Bot A está en sys.path para importar sus módulos
+    for _p in [_BOT1_ROOT, os.path.join(_BOT1_ROOT, "crypto_dynamic_model")]:
+        if _p not in sys.path:
+            sys.path.insert(0, _p)
 
-    def load(relative_path):
-        full_path = os.path.join(_BOT_A_PATH, relative_path)
-        spec = importlib.util.spec_from_file_location(relative_path, full_path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
+    # ── Importar módulos de Bot A ─────────────────────────────────────────────
     try:
-        exchange_connector = load("data/exchange_connector.py")
-        ohlcv_loader       = load("data/ohlcv_loader.py")
-        orderbook_loader   = load("data/orderbook_loader.py")
-        atr_mod            = load("features/atr.py")
-        gann_mod           = load("features/gann.py")
-        volume_mod         = load("features/volume_profile.py")
-        liquidity_mod      = load("features/liquidity.py")
-        compression_mod    = load("signals/compression.py")
-        scoring_mod        = load("scoring/momentum_score.py")
-        settings           = load("config/settings.py")
-    except Exception as e:
-        logger.error("[BRIDGE] Import error from Bot A: %s", e)
-        return []
-
-    try:
-        exchange = exchange_connector.connect_exchange()
-        markets = exchange.load_markets()
-    except Exception as e:
-        logger.error("[BRIDGE] Exchange connection failed: %s", e)
-        return []
-
-    symbols = [s for s in markets if "/USDT" in s and ":" not in s]
-    logger.info("[BRIDGE] Scanner starting — %d USDT symbols to evaluate", len(symbols))
-
-    results = []
-
-    for symbol in symbols:
+        from crypto_dynamic_model.data.binance_connector import connect as _connect
+        from crypto_dynamic_model.scanner.momentum_scanner import run_scanner as _run_scanner
+    except ImportError:
+        # Fallback: intento de importación directa si el paquete ya está en path
         try:
-            df = ohlcv_loader.load_ohlcv(exchange, symbol, settings.TIMEFRAME, settings.LOOKBACK)
-
-            if df is None or len(df) < 40:
-                continue
-
-            atr = atr_mod.compute_atr(df)
-            atr_signal      = compression_mod.atr_compression(atr)
-            gann_signal     = gann_mod.gann_breakout(df["close"].values)
-            volume_signal   = volume_mod.volume_cluster(df)
-            bids, asks      = orderbook_loader.load_orderbook(exchange, symbol)
-            liquidity_signal = liquidity_mod.liquidity_imbalance(bids, asks)
-
-            score = scoring_mod.momentum_score(
-                atr_signal, gann_signal, volume_signal, liquidity_signal
+            from data.binance_connector import connect as _connect          # type: ignore
+            from scanner.momentum_scanner import run_scanner as _run_scanner  # type: ignore
+        except ImportError as e:
+            logger.error(
+                "[BRIDGE] No se pudo importar Bot A desde %s — %s",
+                _BOT1_ROOT, e,
             )
+            return []
 
-            if score > settings.SCORE_THRESHOLD:
-                clean = symbol.replace("/", "")
-                results.append((clean, score))
-                logger.debug("[BRIDGE] %s → score=%.2f ✓", clean, score)
+    # ── Conectar al exchange ──────────────────────────────────────────────────
+    try:
+        exchange = _connect()
+        logger.info("[BRIDGE] Exchange conectado OK")
+    except Exception as e:
+        logger.error("[BRIDGE] Fallo al conectar exchange: %s", e)
+        return []
 
-        except Exception as e:
-            logger.debug("[BRIDGE] %s skipped: %s", symbol, e)
+    # ── Ejecutar scanner de Bot A ─────────────────────────────────────────────
+    try:
+        results, _reversal = _run_scanner(exchange)
+    except Exception as e:
+        logger.error("[BRIDGE] run_scanner falló: %s", e)
+        return []
+
+    # ── Convertir resultados al formato de watchlist ──────────────────────────
+    symbols_out: list[str] = []
+    for r in results:
+        score = r.get("score", 0)
+        if score < _SCORE_MIN:
             continue
+        sym = r.get("symbol", "")
+        if not sym:
+            continue
+        # Normalizar: "BTC/USDT:USDT" → "BTCUSDT", "BTC/USDT" → "BTCUSDT"
+        clean = sym.split(":")[0].replace("/", "")
+        if clean and clean not in symbols_out:
+            symbols_out.append(clean)
+            logger.debug("[BRIDGE] %s → score=%.1f ✓", clean, score)
 
-    results.sort(key=lambda x: x[1], reverse=True)
-    symbols_out = [s for s, _ in results]
-    logger.info("[BRIDGE] Scanner done — %d symbols passed threshold", len(symbols_out))
+    logger.info(
+        "[BRIDGE] Scanner Bot A completado — %d/%d símbolos pasaron umbral (score≥%d)",
+        len(symbols_out), len(results), _SCORE_MIN,
+    )
     return symbols_out
 
 

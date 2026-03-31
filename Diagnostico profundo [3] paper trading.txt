@@ -1,0 +1,196 @@
+Eres un experto en sistemas de trading algorítmico. Debes hacer un diagnóstico CLÍNICO 
+y exhaustivo del módulo de paper trading de este bot de criptomonedas. El bot lleva 
+varias sesiones y sigue perdiendo capital. Tu misión: encontrar TODO lo que está roto, 
+mal calibrado o mal conectado.
+
+═══════════════════════════════════════════════════════════════
+RUTA DEL PROYECTO:
+C:\Users\camar\Documents\Bots\Super grupo\Antes del Momentum\bot ecuacion\crypto_dynamic_model\crypto_dynamic_model\
+═══════════════════════════════════════════════════════════════
+
+PASO 1 — LEE ESTOS ARCHIVOS COMPLETOS (en este orden):
+
+1. trading/paper_trader.py          — lógica central de trades
+2. trading/risk_engine.py           — evaluación de señales y filtros
+3. trading/leverage_optimizer.py    — cálculo de apalancamiento
+4. trading/trade_logger.py          — registro CSV
+5. scanner/live_mode.py             — integración con TUI y threads
+6. scanner/diagnostics.py          — panel de diagnóstico
+7. data/kelly_history.json          — historial de trades (si existe)
+8. paper_trades.csv                 — CSV de trades (primeras 200 líneas)
+9. data/open_trades.json            — posiciones abiertas (si existe)
+10. data/risk_state.json            — estado de riesgo (si existe)
+
+═══════════════════════════════════════════════════════════════
+PASO 2 — DIAGNÓSTICO: RESPONDE CADA SECCIÓN CON EVIDENCIA DEL CÓDIGO
+
+──────────────────────────────────────────────────────────────
+A) FLUJO DE EJECUCIÓN DE ÓRDENES
+──────────────────────────────────────────────────────────────
+1. ¿Las señales del scanner llegan correctamente a process_signal()?
+   - ¿Qué campos espera process_signal() que podrían no estar presentes en scanner_row?
+   - ¿Hay normalización de símbolo (/USDT vs /USDT:USDT) que pueda fallar?
+   - ¿El filtro _pending_open puede dejar símbolos bloqueados permanentemente?
+
+2. ¿Los trades se abren correctamente?
+   - ¿La TOCTOU race condition está realmente cerrada?
+   - ¿register_open() y register_close() mantienen n_open_trades consistente?
+   - ¿capital_deployed se reconcilia correctamente en restart?
+
+3. ¿update_all() actualiza las posiciones correctamente?
+   - ¿Los precios del live_prices dict siempre están presentes?
+   - ¿El formato del símbolo en live_prices coincide con el de self.open?
+   - ¿Hay trades que podrían quedarse "congelados" sin actualización de precio?
+
+4. ¿El orden de prioridad de salida en _check_trade() es correcto?
+   - SL → MAX_TIME → TP1 → TP2 → TP3 → TRAILING → MOM_REVERSAL
+   - ¿Puede haber conflicto entre MOM_REVERSAL y trailing cuando ambos están activos?
+   - ¿Los cierres parciales (TP1/TP2) actualizan qty_remaining correctamente?
+   - ¿La activación del trailing tras TP1 funciona? (TRAILING_ACTIVATE_TP1 = True)
+
+5. ¿_close() calcula el PnL correctamente?
+   - Verifica la fórmula _calc_pnl() para LONG y SHORT con apalancamiento
+   - ¿Las fees se descuentan correctamente en cierres parciales vs completos?
+   - ¿update_after_close() recibe el PnL correcto (con o sin fees incluidas)?
+
+──────────────────────────────────────────────────────────────
+B) CALIBRACIÓN DE PARÁMETROS
+──────────────────────────────────────────────────────────────
+6. STOP LOSS:
+   - Los multiplicadores ATR (EXTREME=2.5, HIGH=2.0, NORMAL=1.5, LOW=1.2) ¿son
+     correctos para el tipo de tokens que opera este bot?
+   - ¿Es correcto que el SL del régimen LOW (1.2×ATR) sea tan tight para tokens
+     que luego pueden tener spikes?
+
+7. TAKE PROFITS:
+   - TP1=1.3×ATR (40%) cerrado muy rápido. Con jens_score ~45-55, ¿el precio
+     alcanza TP1 antes de que MOM_REVERSAL lo cierre?
+   - TP3=7.0×ATR — ¿alguna vez se alcanza? Verifica en paper_trades.csv cuántos
+     trades tienen tp2_hit=True y comparalos con tp1_hit=True.
+   - ¿El ratio TP1:SL (1.3÷1.5 = 0.87) es menor que 1.0? Eso significa que TP1
+     está DENTRO del SL range → no tiene expectancia positiva.
+
+8. LEVERAGE:
+   - Con GLOBAL_MAX_LEV=3x y win_rate ~45%: ¿cuánto amplifica las pérdidas vs
+     las ganancias? Calcula: expected_value = (WR × avg_win) - (LR × avg_loss)
+     sin leverage y con 3x leverage.
+   - ¿El SL_safety_cap en leverage_optimizer.py funciona correctamente cuando
+     sl_dist_pct es muy pequeño (0.5%)?
+
+9. MOMENTUM REVERSAL:
+   - Los thresholds dinámicos (1-3% para COLAPSANDO, 1.5-4% para BAJANDO):
+     ¿son suficientemente grandes para evitar salidas prematuras en tokens
+     con alta volatilidad?
+   - _retroceso_min=0.7% en mercados noisy provoca falsos positivos. 
+     ¿Cuántos trades del CSV muestran exit_reason="MOM_REVERSAL" con pnl_pct < 0?
+
+10. CIRCUIT BREAKERS:
+    - DAILY_LOSS_LIMIT_PCT=5%, CONSECUTIVE_LOSS_LIMIT=3: ¿el bot se pausa
+      correctamente? Verifica que pause_until_ts se guarde en risk_state.json
+      y se respete tras un restart.
+    - ¿La pausa de 2h tras 3 pérdidas consecutivas resetea el contador
+      consecutive_loss al reanudarse?
+
+──────────────────────────────────────────────────────────────
+C) CONEXIÓN ENTRE MÓDULOS
+──────────────────────────────────────────────────────────────
+11. live_mode.py → paper_trader.py:
+    - price_updater_thread (5s): ¿qué estructura tiene live_prices? 
+      ¿Incluye el símbolo exactamente igual al que usa paper_trader?
+    - top20_rescan_thread (60s): ¿todos los campos obligatorios de scanner_row
+      (symbol, direction, mom_dir, vol_regime, jens_score, streak, etc.)
+      están siempre presentes cuando llama process_signal()?
+    - jenkins_scanner_thread: ¿construye scanner_row con todos los campos
+      que risk_engine.evaluate_entry() necesita?
+
+12. paper_trader.py → risk_engine.py:
+    - ¿n_open_trades en RiskEngine es siempre consistente con len(self.open)
+      en PaperTrader? ¿Puede desincronizarse tras un error?
+    - ¿capital_deployed en RiskEngine se actualiza atomicamente con la apertura
+      y cierre de posiciones (sin race conditions)?
+
+13. paper_trader.py → diagnostics.py:
+    - ¿Las llamadas a diag.add_rejection() incluyen la razón real de rechazo
+      o un mensaje genérico?
+    - ¿add_trade_event() para cierres parciales (TP1/TP2) está conectado?
+      (debería ser NO — solo conecta cierres totales)
+
+14. paper_trader.py → trade_logger.py:
+    - ¿El CSV escribe correctamente las columnas fees_usdt y leverage?
+    - ¿log_partial() usa DictWriter con fieldnames=COLUMNS? ¿Podría sillar
+      si el dict tiene claves incorrectas?
+
+15. paper_trader.py → kelly_optimizer.py:
+    - ¿record_trade() recibe pnl_pct como % de posición o % de capital?
+    - ¿KELLY_MULT=0.25 con el historial actual produce position sizes realistas?
+
+──────────────────────────────────────────────────────────────
+D) ANÁLISIS DE DATOS HISTÓRICOS (kelly_history.json y paper_trades.csv)
+──────────────────────────────────────────────────────────────
+16. Calcula estas métricas del kelly_history.json:
+    - Win rate por signal_type
+    - Avg win / avg loss por signal_type
+    - Profit Factor por signal_type
+    - Kelly fraction = WR - (1-WR)/RR
+    - ¿El Kelly fraction es positivo? Si no, no debería operar con apalancamiento.
+
+17. Del paper_trades.csv:
+    - ¿Cuántos exit_reason son: SL, TP1, TP2, TP3, MOM_REVERSAL, TRAILING, BOT_EXIT?
+    - ¿Cuál es el hold_hours promedio de los ganadores vs los perdedores?
+    - ¿Los trades con leverage=3 pierden más que los de leverage=1?
+    - ¿Los PARTIAL_TP1 son seguidos de un CLOSE ganador o perdedor la mayoría?
+    - ¿Hay trades con pnl_pct < -10% que deberían haber sido bloqueados por
+      el SL safety cap (MAX_MARGIN_LOSS_PCT=10%)?
+
+──────────────────────────────────────────────────────────────
+E) ERRORES Y COMPORTAMIENTOS INESPERADOS
+──────────────────────────────────────────────────────────────
+18. Busca en live_mode.py estos patrones problemáticos:
+    - ¿Hay `except Exception: pass` que podría estar silenciando errores
+      de process_signal() o update_all()?
+    - ¿La llamada a paper_trader.update_all() en price_updater_thread
+      maneja correctamente si exchange=None?
+    - ¿Si close_all_at_market() falla a mitad del bucle, quedan trades
+      a medio cerrar?
+
+19. Busca inconsistencias de datos:
+    - ¿trade.qty_remaining puede llegar a 0 o negativo antes de is_closed=True?
+    - ¿trade.position_size incluye leverage o no? Verifica la fórmula
+      en process_signal(): position_size = eval_r["position_size"] o
+      position_size * leverage?
+    - ¿Los fees en _calc_pnl() se calculan sobre el tamaño de posición
+      con o sin leverage?
+
+20. Casos extremos (edge cases):
+    - ¿Qué pasa si el bot recibe un scanner_row con symbol=None o price=0?
+    - ¿Qué pasa si atr_entry=0 en _check_trade()? (División por cero en trailing)
+    - ¿Qué pasa si sl=None o tp1=None (campos que debería haber calculado
+      risk_engine pero fallaron silenciosamente)?
+
+═══════════════════════════════════════════════════════════════
+PASO 3 — ENTREGA
+
+Entrega un reporte en este formato:
+
+## RESUMEN EJECUTIVO
+[3-5 líneas: ¿el bot está funcionando? ¿cuál es el problema principal?]
+
+## ERRORES CRÍTICOS (🔴)
+[Bugs que causan pérdidas directas o comportamiento incorrecto]
+Para cada uno: Descripción → Archivo:línea → Evidencia → Fix propuesto
+
+## CALIBRACIÓN MAL ALINEADA (🟡)
+[Parámetros que no están optimizados para el desempeño actual]
+Para cada uno: Parámetro → Valor actual → Valor recomendado → Razón
+
+## CONEXIONES ROTAS O DÉBILES (🟠)
+[Módulos que no se hablan correctamente o que tienen datos inconsistentes]
+
+## MÉTRICAS CLAVE (📊)
+Win rate total, Profit Factor total, avg hold time, mayor pérdida single trade,
+distribución de exit_reasons
+
+## DIAGNÓSTICO FINAL
+[¿Puede este módulo, con los parámetros actuales, ser profitable a largo plazo?
+¿Qué es lo más urgente a cambiar?]
+═══════════════════════════════════════════════════════════════
