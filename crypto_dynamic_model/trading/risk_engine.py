@@ -25,6 +25,30 @@ import pandas as pd
 
 log = logging.getLogger(__name__)
 
+# PERF calib cache — 2026-04-04: cache TTL 60s para calibration.json.
+# evaluate_entry() se llama ~27k veces por backtest; sin cache = 27k open()+json.load().
+_re_calib_cache: dict = {"data": None, "ts": 0.0}
+
+
+def _get_calib_re() -> dict:
+    """Cache de calibration.json con TTL 60s para risk_engine."""
+    _now = time.monotonic()
+    if _now - _re_calib_cache["ts"] < 60.0 and _re_calib_cache["data"] is not None:
+        return _re_calib_cache["data"]
+    try:
+        _here = os.path.dirname(os.path.abspath(__file__))
+        _path = os.path.join(_here, "..", "calibration.json")
+        if os.path.exists(_path):
+            with open(_path, encoding="utf-8") as _f:
+                _data = json.load(_f)
+            _re_calib_cache["data"] = _data
+            _re_calib_cache["ts"]   = _now
+            return _data
+    except Exception:
+        pass
+    return _re_calib_cache["data"] or {}
+
+
 # ── Token personality profiles (training/profiler.py) ────────────────────────
 def _load_symbol_profiles() -> dict:
     """Carga symbol_profiles.json generado por training/profiler.py."""
@@ -65,9 +89,11 @@ MAX_CAPITAL_DEPLOYED    = 50.0     # maximo 50% en uso simultaneo (subido de 30%
 SL_ATR_MULT_EXTREME     = 2.5      # ATR/precio > 5% (VANRY, REZ)
 SL_ATR_MULT_HIGH        = 2.0      # ATR/precio > 3%
 SL_ATR_MULT_NORMAL      = 1.5      # ATR/precio > 1%
-SL_ATR_MULT_LOW         = 2.0      # ATR/precio < 1% — squeeze precede spike: SL ajustado = SL golpeado
-                                   # (subido 1.2 → 2.0: en compresión de volatilidad el ruido excede 1.2×ATR
-                                   #  y el spike que sigue necesita espacio para que el trade se desarrolle)
+SL_ATR_MULT_LOW         = 2.5      # ATR/precio < 1% — squeeze precede spike: SL ajustado = SL golpeado
+                                   # FIX SL_ATR_MULT — 2026-04-03: 2.0→2.5 confirmado por synthetic_test T3
+                                   # Dip intra-vela = 1.60% > 2×ATR=1.27% → activación prematura
+                                   # Mínimo matemático = 1.60/0.63 = 2.54×. RR se mantiene en 1.5× via
+                                   # tp1_mult = max(TP1_ATR_MULT, sl_mult*1.5) = max(2.5, 3.75) = 3.75×ATR
 
 # Take Profits escalonados (Van Tharp — R-multiplos)
 # [FIX1] TP1 subido 1.5 → 2.5: con SL_NORMAL=1.5×ATR el ratio TP1/SL era 1.0 exacto →
@@ -75,8 +101,10 @@ SL_ATR_MULT_LOW         = 2.0      # ATR/precio < 1% — squeeze precede spike: 
 # Con TP1=2.5×ATR: RR = 2.5/1.5 = 1.67x → expectancia positiva desde win rate ~38%.
 # TP2/TP3 ajustados para mantener progresión lógica (TP2 > TP1, TP3 ambicioso).
 TP1_ATR_MULT            = 2.5      # [FIX1] 2.5R -> cerrar 40% (RR=1.67x con SL_NORMAL=1.5×ATR)
-TP2_ATR_MULT            = 4.5      # [FIX1] 4.5R -> cerrar 35% (era 3.5)
-TP3_ATR_MULT            = 8.0      # [FIX1] 8.0R -> cerrar 25% (era 7.0)
+                                   # REVERT BT8 — 2026-04-03: 4.0→2.5 (BT8 empeoró sin entrada temprana)
+                                   # TP alto sin T-2 = precio no llega → SL rate sube → peor expectancy
+TP2_ATR_MULT            = 4.5      # [FIX1] 4.5R -> cerrar 35% | REVERT BT8 — 2026-04-03: 6.0→4.5
+TP3_ATR_MULT            = 8.0      # [FIX1] 8.0R -> cerrar 25% | REVERT BT8 — 2026-04-03: 9.0→8.0
 TP1_CLOSE_PCT           = 0.40     # cerrar 40% en TP1
 TP2_CLOSE_PCT           = 0.35     # cerrar 35% en TP2
 TP3_CLOSE_PCT           = 0.25     # cerrar 25% en TP3
@@ -113,9 +141,11 @@ CONSECUTIVE_LOSS_LIMIT  = 3        # pausar 2h tras 3 perdidas seguidas
 DRAWDOWN_PAUSE_PCT      = 8.0      # pausar si DD > 8% desde el pico
 DRAWDOWN_RESUME_PCT     = 5.0      # reanudar cuando DD baje a 5%
 
-# Fees de Binance Futures (taker)
-TAKER_FEE_PCT  = 0.0005            # 0.05% por lado
-ROUND_TRIP_FEE = TAKER_FEE_PCT * 2 # 0.10% total (entrada + salida)
+# Fees de Binance Futures (taker) — FIX fees reales 2026-04-04
+# Antes: TAKER_FEE_PCT=0.0005 → ROUND_TRIP_FEE=0.001 (sobreestimaba 2.5×)
+# Ahora: taker real = 0.040% por lado; slippage ~0.030% separado en trading_costs.py
+TAKER_FEE_PCT  = 0.00040           # 0.040% por lado — market orders Binance Futures
+ROUND_TRIP_FEE = TAKER_FEE_PCT * 2 # 0.080% total (entrada + salida, sin slippage)
 
 # Umbral var24h para señales SHORT explícitas de reversión (panel reversal)
 MIN_VAR24H_SHORT_REVERSAL = 5.0     # 5% mínimo para REVERSAL/EXHAUSTED (< 8% normal)
@@ -185,15 +215,32 @@ def _is_commodity(symbol: str) -> bool:
     return clean in COMMODITY_TOKENS or symbol in COMMODITY_TOKENS
 
 
-def _commodity_session_blocked() -> bool:
+def _commodity_session_blocked(ts_override=None) -> bool:
     """
-    True si el momento actual está dentro de la ventana bloqueada de sesión.
+    True si el timestamp está dentro de la ventana bloqueada de sesión de metales.
     Bloquea los 30 min previos al cierre diario (20:30-21:00 UTC) y los
     15 min posteriores a la apertura (22:00-22:15 UTC).
     Esto evita que gaps de apertura/cierre activen SLs en commodities.
+
+    ts_override: pd.Timestamp o datetime con tz — FIX historico 2026-04-04.
+      En modo histórico, pasar el timestamp simulado de la vela para evitar
+      que el backtest use wall-clock (siempre daría True en sábados).
+      En modo live (ts_override=None), usa datetime.now() como antes.
     """
     from datetime import datetime, timezone
-    now_utc  = datetime.now(timezone.utc)
+    if ts_override is not None:
+        try:
+            import pandas as _pd
+            if isinstance(ts_override, _pd.Timestamp):
+                now_utc = ts_override.to_pydatetime().replace(tzinfo=timezone.utc) \
+                          if ts_override.tzinfo is None \
+                          else ts_override.to_pydatetime().astimezone(timezone.utc)
+            else:
+                now_utc = ts_override.astimezone(timezone.utc)
+        except Exception:
+            now_utc = datetime.now(timezone.utc)   # fallback seguro
+    else:
+        now_utc = datetime.now(timezone.utc)
     hour     = now_utc.hour
     minute   = now_utc.minute
     total_m  = hour * 60 + minute
@@ -278,6 +325,8 @@ class RiskEngine:
     """
 
     def __init__(self, capital: float = PAPER_CAPITAL_USDT, paper_mode: bool = True):
+        import threading as _threading
+        self._lock             = _threading.RLock()   # Fix C: protege capital y capital_deployed
         self.capital           = capital
         self.capital_initial   = capital
         self.capital_peak      = capital
@@ -290,6 +339,9 @@ class RiskEngine:
         self.n_open_trades     = 0
         self.capital_deployed  = 0.0
         self.paper_mode        = paper_mode   # True = paper trading, relaja filtros B/OFI/Jens
+        self._last_result:     dict = {}      # Gate 6.5 Markov: {sym_clean: "WIN"|"LOSS"}
+        self._markov_sizing_boost: float = 1.0  # Factor aplicado en _calculate_position_size
+        self._gate_rechazos:   dict = {}      # [DIAG] conteo de rechazos por gate — borrar tras diagnóstico
 
     def reset(self) -> None:
         """
@@ -305,8 +357,10 @@ class RiskEngine:
         self.trading_paused    = False
         self.pause_reason      = ""
         self.pause_until_ts    = 0.0
-        self.n_open_trades     = 0
-        self.capital_deployed  = 0.0
+        self.n_open_trades          = 0
+        self.capital_deployed       = 0.0
+        self._last_result           = {}
+        self._markov_sizing_boost   = 1.0
 
     # ── Evaluacion de entrada ─────────────────────────────────
 
@@ -351,6 +405,10 @@ class RiskEngine:
           jens_score   : float
         """
         self._check_daily_reset()
+
+        # PERF calib cache — 2026-04-04: cache TTL 60s → 1 lectura/min en lugar de 1/llamada.
+        # evaluate_entry() se llama ~27k veces por backtest; con cache = max 1 open()/min.
+        _calib: dict = _get_calib_re()
 
         # 0. Blacklist de tokens
         _sym = scanner_row.get("symbol", "")
@@ -404,6 +462,14 @@ class RiskEngine:
         if capital_free < self.capital * 0.05:
             return self._reject("Capital insuficiente")
 
+        # FIX gate commodity Heston normalizado — 2026-04-05
+        # Bypass de gates cripto para el pipeline Heston.
+        # Gates 1-5 ya se aplicaron (circuit breaker, daily loss, drawdown,
+        # max trades, capital). Los demás gates fueron diseñados para cripto
+        # y no son compatibles con commodities.
+        if scanner_row.get("pipeline") == "COMMODITY_HESTON":
+            return self._evaluate_commodity_heston(scanner_row, _calib)
+
         # 6. Determinar direccion y correlacion
         signal   = scanner_row.get("signal", "")
         var_24h  = float(scanner_row.get("var_24h", 0.0))
@@ -429,26 +495,75 @@ class RiskEngine:
         if direction is None:
             return self._reject(f"Senal no operable: {signal}")
 
+        # FIX entrada_diferida — 2026-04-03: PREPUMP_DIFERIDO es una señal ACCUMULATION
+        # que ya esperó el gap de 8 velas (T-10 → T-2). Tratarla como pre-pump bypass
+        # con sizing reducido al 50% para la primera entrada.
+        is_diferida = bool(scanner_row.get("es_diferida", False)) or signal == "PREPUMP_DIFERIDO"
+        _diferida_sizing = 0.50 if is_diferida else 1.0   # 50% sizing inicial
+
         # Sprint 2: bypass de MIN_STREAK cuando el predictor pre-pump detecta
         # acumulación silenciosa (señal 5-15 min ANTES del pump).
         # Un pre_pump_score >= 65 indica convergencia de múltiples señales
         # independientes — no requiere confirmación en scans anteriores.
         pre_pump_score  = float(scanner_row.get("pre_pump_score", 0.0))
         is_pre_pump_bypass = (
-            pre_pump_score >= 65.0
-            and direction == "LONG"
-            and mom_dir not in ("COLAPSANDO", "BAJANDO")
-            and not vol_decaying
+            is_diferida   # FIX entrada_diferida: gap completado = bypass de streak
+            or (
+                pre_pump_score >= 65.0
+                and direction == "LONG"
+                and mom_dir not in ("COLAPSANDO", "BAJANDO")
+                and not vol_decaying
+            )
         )
+
+        # 6.5. Markov — ajuste de sizing según racha del par (no rechaza, solo escala)
+        try:
+            if True:
+                _mk_data = _calib.get("markov", {})
+                _sym_clean = (symbol.replace("/USDT:USDT", "")
+                                    .replace("/USDT", "")
+                                    .replace("USDT", "") + "USDT")
+                if _sym_clean in _mk_data:
+                    _m         = _mk_data[_sym_clean]
+                    _last_res  = self._last_result.get(_sym_clean)
+                    if _last_res == "WIN"  and _m.get("WW", 0.5) >= 0.57:
+                        self._markov_sizing_boost = 1.20   # +20% sizing
+                    elif _last_res == "LOSS" and _m.get("LL", 0.5) >= 0.60:
+                        self._markov_sizing_boost = 0.60   # -40% sizing
+                    else:
+                        self._markov_sizing_boost = 1.00
+                else:
+                    self._markov_sizing_boost = 1.00
+        except Exception:
+            self._markov_sizing_boost = 1.00
 
         # 7. Streak minimo?
         # Jenkins direct o pre-pump: la señal se detecta ANTES del streak — no exigir.
-        # LONGs y SHORTs usan el mismo mínimo (2). Subir a 3 cuando haya historial validado.
+        # En BEAR/LATERAL las señales raramente se repiten en ciclos consecutivos — relajar a 0.
         _min_streak = MIN_STREAK_LONG if direction == "LONG" else MIN_STREAK
+        try:
+            from scanner.momentum_scanner import _current_market_phase as _mphase
+        except Exception:
+            _mphase = "BULL"
+        if _mphase in ("BEAR", "LATERAL", "BEAR/LATERAL"):
+            _min_streak = 0   # mercado bear/lateral: el streak no es un filtro válido
         if not is_jenkins_direct and not is_pre_pump_bypass and streak < _min_streak:
-            return self._reject(f"Streak {streak} < {_min_streak} minimo ({direction})")
+            return self._reject(
+                f"Streak {streak} < {_min_streak} minimo ({direction}, fase={_mphase})"
+            )
         if is_pre_pump_bypass and streak < _min_streak:
             log.info("[%s] PRE-PUMP bypass streak (score=%.1f, streak=%d)", symbol, pre_pump_score, streak)
+
+        # 7b. FIX market_phase — 2026-04-03: gate macro BEAR
+        # En mercado bajista (BTC < MA200) rechazar señales LONG.
+        # _mphase ya fue leído arriba (Gate 7). Fallback "BULL" = sin filtro.
+        # TEST bear_disabled — 2026-04-03: desactivado para BT10
+        # Hipótesis: pumps parabólicos ocurren en cualquier fase de BTC
+        # Reactivar si WR baja >5pp en BT10 vs BT9
+        # if direction == "LONG" and _mphase == "BEAR":
+        #     return self._reject(
+        #         f"BEAR market (BTC < MA200) — LONG bloqueado"
+        #     )
 
         # 8. MomDir correcto?
         # LONG: bloquear solo si el momentum es claramente bajista.
@@ -595,7 +710,7 @@ class RiskEngine:
         is_commodity = _is_commodity(symbol)
         if is_commodity:
             # Bloquear entrada en ventana de gaps de sesión (apertura/cierre de metales)
-            if _commodity_session_blocked():
+            if _commodity_session_blocked(ts_override=scanner_row.get("bar_ts")):
                 return self._reject(
                     "Commodity: ventana de sesion bloqueada (gap de apertura/cierre)")
             # Filtro de movimiento mínimo: los metales necesitan al menos 0.5% de var24h
@@ -638,6 +753,81 @@ class RiskEngine:
                 f"Jens Score {jens_score_val:.0f} < {min_jens} minimo"
                 + (" [jenkins_direct]" if is_jenkins_direct else
                    f" [{profile_params.get('description','?')}]" if profile_params else ""))
+
+        # 12b. ODE — G* energy gate (FIX ODE — 2026-04-03)
+        # G* mide la energía interna (CVD × estructura × RSI) antes del movimiento.
+        # ode_sizing=0.0 → sin energía → rechazar (solo si ode_config.enabled=true).
+        # FIX BT8 — 2026-04-03: enabled=false → log-only, no filtrar ni reducir sizing.
+        # Ausencia de clave (backcompat / synthetic_test) → _ode_g_star=-1 → pasar.
+        _ode_key_siz = "ode_sizing_long"  if direction == "LONG" else "ode_sizing_short"
+        _ode_key_g   = "ode_G_long"       if direction == "LONG" else "ode_G_short"
+        _ode_sizing  = float(scanner_row.get(_ode_key_siz, 1.0))
+        _ode_g_star  = float(scanner_row.get(_ode_key_g,  -1.0))  # -1 = clave ausente
+        try:
+            _ode_enabled = _calib.get("ode_config", {}).get("enabled", True)
+        except Exception:
+            _ode_enabled = True
+        if _ode_enabled and _ode_g_star >= 0.0 and _ode_sizing == 0.0:
+            return self._reject(
+                f"ODE: G*={_ode_g_star:.5f} — energía insuficiente"
+            )
+        if not _ode_enabled:
+            _ode_sizing = 1.0  # FIX BT8: disabled → sin reducción de sizing
+
+        # 12b2. ODE G* por par (máximo Y mínimo) — FIX G_star_por_par 2026-04-04
+        # Dos comportamientos detectados en análisis forense N8:
+        #   LAGGING (ALGO, PAXG): G* alto = pump ya ocurrió → G_star_max
+        #   PREDICTIVO_INVERTIDO (ADA): solo Q4 rentable → G_star_min_par
+        # _g_star_min_par es DISTINTO del G_star_min global (gate 12b).
+        #   Global: filtra G*=0 (mercado plano).
+        #   Por par: filtra G* bajo en pares donde solo Q4 funciona.
+        # -1.0 = clave ausente en scanner_row → backcompat, no filtrar.
+        _sym_store      = _base + "USDT" if not _base.endswith("USDT") else _base  # FIX G_star_por_par 2026-04-04
+        _ode_por_par    = _calib.get("ode_config_por_par", {})                     # FIX G_star_por_par 2026-04-04
+        _par_cfg        = _ode_por_par.get(_sym_store, {})                         # FIX G_star_por_par 2026-04-04
+        _g_star_max     = _par_cfg.get("G_star_max", None)                         # FIX G_star_por_par 2026-04-04
+        _g_star_min_par = _par_cfg.get("G_star_min", None)                         # FIX G_star_por_par 2026-04-04
+        if _ode_g_star >= 0.0:   # -1.0 = clave ausente → backcompat
+            if _g_star_max is not None and _ode_g_star > float(_g_star_max):       # FIX G_star_por_par 2026-04-04
+                return self._reject(
+                    f"ODE G* demasiado alto para {_sym_store}: "
+                    f"G*={_ode_g_star:.5f} > max={float(_g_star_max):.5f} "
+                    f"(G* lagging — pump ya ocurrió)"
+                )
+            if _g_star_min_par is not None and _ode_g_star < float(_g_star_min_par):  # FIX G_star_por_par 2026-04-04
+                _tipo_g = _par_cfg.get("tipo_gstar", "?")
+                return self._reject(
+                    f"ODE G* insuficiente para {_sym_store}: "
+                    f"G*={_ode_g_star:.5f} < min_par={float(_g_star_min_par):.5f} "
+                    f"(tipo={_tipo_g})"
+                )
+
+        # 12c. EWS — Φ(t): probabilidad pre-pump insuficiente (FIX EWS — 2026-04-03)
+        # Backcompat: si la clave ews_Phi está ausente (scanner viejo) → pasar sin filtrar.
+        # FIX BT8 — 2026-04-03: enabled=false → log-only, no filtrar ni reducir sizing.
+        try:
+            _ews_enabled = _calib.get("ews_config", {}).get("enabled", True)
+        except Exception:
+            _ews_enabled = True
+        _ews_phi_raw = scanner_row.get("ews_Phi", None)
+        if _ews_phi_raw is None:
+            _ews_sizing = 1.0          # clave ausente → sin filtro (backcompat)
+            _ews_phi_val = -1.0
+        else:
+            _ews_phi_val = float(_ews_phi_raw)
+            _ews_dphi    = float(scanner_row.get("ews_dPhi_dt", 0.0))
+            if not _ews_enabled:
+                _ews_sizing = 1.0      # FIX BT8: disabled → sin reducción de sizing
+            elif _ews_phi_val > 0.65 and _ews_dphi > 0:
+                _ews_sizing = 1.00     # señal fuerte — sizing completo
+            elif _ews_phi_val > 0.55:
+                _ews_sizing = 0.50     # señal media — sizing reducido
+            else:
+                _ews_sizing = 0.00     # sin señal — no entrar
+            if _ews_enabled and _ews_sizing == 0.0:
+                return self._reject(
+                    f"EWS: Phi={_ews_phi_val:.3f} — sistema no en pre-pump"
+                )
 
         # 12. Volumen suficiente? (anti-slippage Almgren)
         if vol_24h > 0 and vol_24h < MIN_VOLUME_24H:
@@ -693,8 +883,51 @@ class RiskEngine:
             )
         else:
             sl_mult  = self._get_sl_mult(atr, price)
-            tp1_mult = max(TP1_ATR_MULT, sl_mult * 1.5)   # [FIX-RR] garantiza RR≥1.5× en todos los regímenes
+            tp1_mult = max(TP1_ATR_MULT, sl_mult * 1.5)   # FIX BT8 — 2026-04-03: TP1=4.0 ya ≥ sl_mult*1.5 en régimen normal
             levels   = self._calculate_levels(price, atr, sl_mult, direction, tp1_mult=tp1_mult)
+
+        # 13.1. Override SL/TP dinamico via ODE (Ornstein-Uhlenbeck) — FIX SL/TP ODE 2026-04-05
+        # Solo activo cuando ode_modo_norm=True (Modo NORM verificado por NormalizadorUniversal).
+        # En Modo RAW: mantener los niveles calculados arriba (sin cambio).
+        # El override preserva 'trailing' del calculo original.
+        if bool(scanner_row.get("ode_modo_norm", False)):
+            try:
+                from scanner.sl_tp_engine import compute_sl_tp_dinamico as _cstd
+                _sigma_n = float(scanner_row.get("ode_sigma_norm", 1.0))
+                _atr_n   = float(scanner_row.get("ode_atr_norm",   1.0))
+                _atr_ref = float(scanner_row.get("ode_atr_ref",
+                                                  atr / price if price > 0 else 0.01))
+                _g_n     = float(scanner_row.get(
+                    "ode_G_long" if direction == "LONG" else "ode_G_short", 0.0
+                ))
+                _dyn = _cstd(
+                    precio_entrada = price,
+                    direction      = direction,
+                    sigma_norm     = _sigma_n,
+                    ATR_norm       = _atr_n,
+                    G_norm         = _g_n,
+                    ATR_ref        = _atr_ref,
+                )
+                if _dyn["valido"]:
+                    _trailing_orig = levels.get("trailing", levels["sl"])
+                    levels = {
+                        "sl":       _dyn["sl"],
+                        "tp1":      _dyn["tp1"],
+                        "tp2":      _dyn["tp2"],
+                        "tp3":      _dyn["tp3"],
+                        "trailing": _trailing_orig,
+                        "rr_ratio": _dyn["rr_ratio"],
+                    }
+                    log.debug(
+                        "[SL/TP_DIN] %s %s SL=%.4f TP3=%.4f RR=%.2fx "
+                        "sl%%=%.3f lambda=%.3f G_norm=%.4f",
+                        symbol, direction,
+                        _dyn["sl"], _dyn["tp3"], _dyn["rr_ratio"],
+                        _dyn["sl_pct"], _dyn["lambda_val"], _g_n,
+                    )
+            except Exception as _e_dyn:
+                log.debug("[SL/TP_DIN] override fallido (%s) — usando niveles originales",
+                          _e_dyn)
 
         rr = levels["rr_ratio"]
         if rr < MIN_RR_RATIO:
@@ -733,20 +966,77 @@ class RiskEngine:
 
         # 15. Position sizing (Vince + Kelly Dinámico + Engle)
         # Kelly Dinámico: Bayesian Kelly × Optimal f × Quarter-Kelly × régimen
+        # Fuente primaria: kelly_por_señal[signal_type] del backtester (walk-forward validado)
+        # Fallback: get_kelly_fraction() (Bayesian interno + calibration.json global)
+        _kelly_f = RISK_PER_TRADE_PCT / 100
         try:
-            from trading.kelly_optimizer import get_kelly_fraction
-            from trading.regime_detector import get_cached_regime
-            _market_regime = get_cached_regime()
-            _kelly_f = get_kelly_fraction(
-                signal_type = signal,
-                direction   = direction,
-                regime      = _market_regime,
-                jens_score  = jens_score_val,
-            )
+            if True:
+                _kelly_por_señal = _calib.get("kelly_por_señal", {})
+                _sig_key = signal  # signal_type desde scanner_row
+                if _sig_key in _kelly_por_señal and _kelly_por_señal[_sig_key].get("n", 0) >= 30:
+                    _kelly_f = float(_kelly_por_señal[_sig_key]["f"])
+                else:
+                    from trading.kelly_optimizer import get_kelly_fraction
+                    from trading.regime_detector import get_cached_regime
+                    _market_regime = get_cached_regime()
+                    _kelly_f = get_kelly_fraction(
+                        signal_type = signal,
+                        direction   = direction,
+                        regime      = _market_regime,
+                        jens_score  = jens_score_val,
+                    )
         except Exception:
-            _kelly_f = RISK_PER_TRADE_PCT / 100
+            try:
+                from trading.kelly_optimizer import get_kelly_fraction
+                from trading.regime_detector import get_cached_regime
+                _kelly_f = get_kelly_fraction(
+                    signal_type=signal, direction=direction,
+                    regime=get_cached_regime(), jens_score=jens_score_val,
+                )
+            except Exception:
+                _kelly_f = RISK_PER_TRADE_PCT / 100
+
+        # Aplicar factor Markov al sizing (Gate 6.5)
+        _kelly_f_final = _kelly_f * self._markov_sizing_boost
+
+        # Cap dinámico por convicción Jens — Fix 2
+        # Alta convicción → más capital; baja convicción → menos exposición
+        if jens_score_val >= 65:
+            _cap_pct = MAX_POSITION_PCT              # 8% — alta convicción
+        elif jens_score_val >= 50:
+            _cap_pct = MAX_POSITION_PCT * 0.75       # 6% — convicción media
+        elif jens_score_val >= 35:
+            _cap_pct = MAX_POSITION_PCT * 0.50       # 4% — convicción baja
+        else:
+            _cap_pct = MAX_POSITION_PCT * 0.375      # 3% — mínimo
+
         sizing = self._calculate_position_size(
-            price, levels["sl"], atr, vol_regime, capital_free, kelly_f=_kelly_f)
+            price, levels["sl"], atr, vol_regime, capital_free,
+            kelly_f=_kelly_f_final, max_position_pct=_cap_pct)
+
+        # FIX ODE+EWS sizing — 2026-04-03: escalar posición por min(G*, Φ)
+        # FIX entrada_diferida — 2026-04-03: aplicar también _diferida_sizing (50% para PREPUMP_DIFERIDO)
+        # Tomar el mínimo garantiza que todos los sistemas deben confirmar.
+        _sizing_final = min(_ode_sizing, _ews_sizing, _diferida_sizing)
+
+        # ACTIVADO BT11 — 2026-04-04: ajuste de sizing por tipo de señal.
+        # HIGH PROB PUMP = entrada tardía → penalizar 40%.
+        # ACCUMULATION / PREPUMP_DIFERIDO = entrada temprana → sizing completo.
+        # Evidencia: HPP EV=−$0.233 (peor), ACCUMULATION EV=−$0.155 (mejor).
+        # Invertir la prioridad reduce exposición en entradas tardías.
+        _signal_str = scanner_row.get("signal", "")
+        if "HIGH PROB PUMP" in _signal_str or _signal_str == "HIGH_PROB_PUMP":
+            _sizing_signal = 0.60   # −40%: late entry penalizado
+        elif _signal_str in ("ACCUMULATION", "PREPUMP_DIFERIDO"):
+            _sizing_signal = 1.00   # early entry: sizing completo
+        else:
+            _sizing_signal = 1.00   # MOMENTUM BUILD y resto: normal
+        _sizing_final = _sizing_final * _sizing_signal
+
+        if 0.0 < _sizing_final < 1.0:
+            sizing["qty"]       = sizing["qty"]       * _sizing_final
+            sizing["usdt"]      = sizing["usdt"]      * _sizing_final
+            sizing["risk_usdt"] = sizing["risk_usdt"] * _sizing_final
 
         # S1-1: Rechazar si la posicion calculada es cero (SL demasiado cercano)
         if sizing["qty"] <= 0:
@@ -767,6 +1057,15 @@ class RiskEngine:
             )
         except Exception:
             opt_leverage = 1
+
+        # Cap de leverage: máximo 2x hasta que RR real > 1.5x validado
+        # calibration.json.leverage_optimo=1 → cap=2; si sube a 2 → cap=4 (pero tope hard=2)
+        try:
+            _lev_optimo = int(_calib.get("leverage_optimo", 1))
+        except Exception:
+            _lev_optimo = 1
+        _MAX_LEVERAGE_LIVE = min(_lev_optimo * 2, 2)
+        opt_leverage = min(opt_leverage, _MAX_LEVERAGE_LIVE)
 
         # Max hold override: A-COMMODITY usa ventana extendida (6 días = 144h)
         # 0 = paper_trader usa su valor global por defecto (MAX_HOLD_HOURS_LONG/SHORT)
@@ -809,6 +1108,13 @@ class RiskEngine:
                 if _sector_activation else 0.0
             ),
             "p_tp1"                  : _p_meta.get("p_tp1", 0.0),
+            "ode_sizing"             : _ode_sizing,                    # FIX ODE
+            "ode_G_star"             : max(_ode_g_star, 0.0),         # FIX ODE
+            "ews_Phi"                : max(_ews_phi_val, 0.0),        # FIX EWS
+            "ews_sizing"             : _ews_sizing,                    # FIX EWS
+            "sizing_final"           : _sizing_final,                  # FIX EWS
+            "es_diferida"            : is_diferida,                    # FIX entrada_diferida
+            "diferida_sizing"        : _diferida_sizing,               # FIX entrada_diferida
         }
 
     # ── C3: Probabilidad mínima de alcanzar TP1 ───────────────
@@ -950,10 +1256,163 @@ class RiskEngine:
 
     # ── Position sizing (Vince + Kelly + Engle) ───────────────
 
+    def _evaluate_commodity_heston(
+        self,
+        scanner_row : dict,
+        _calib      : dict,
+    ) -> dict:
+        """
+        Evaluación de señal para el pipeline Heston de commodities.
+
+        Solo aplica:
+          ✓ Gates del modelo Heston (v_norm, prob_tp, rr — adimensionales)
+          ✓ Gate de sesión de metales (gaps de apertura/cierre)
+          ✗ NO aplica gates cripto: var24h, MomDir, G_star, BS_ratio, etc.
+
+        FIX gate commodity Heston normalizado — 2026-04-05
+        """
+        symbol = scanner_row.get("symbol", "")
+        price  = float(scanner_row.get("price", 0.0))
+        if price <= 0:
+            return self._reject("Commodity: precio inválido")
+
+        # Dirección pre-calculada por el detector de señal Heston
+        direction = scanner_row.get("direction")
+        if direction not in ("LONG", "SHORT"):
+            return self._reject(
+                f"COMMODITY_HESTON: direction={direction!r} inválida")
+
+        # Gate: sesión de metales — gaps de apertura/cierre
+        if _commodity_session_blocked(
+                ts_override=scanner_row.get("bar_ts")):
+            return self._reject(
+                "Commodity: ventana de sesión bloqueada")
+
+        # ── Gates del modelo Heston (umbrales adimensionales) ─────────────────
+        umbrales = _calib.get("heston_oscillator", {}).get(
+            "umbrales_señal", {})
+
+        v_norm   = float(scanner_row.get("v_norm_actual", 0.0))
+        prob_tp  = float(scanner_row.get("prob_tp",       0.0))
+        rr       = float(scanner_row.get("rr",            0.0))
+
+        v_min    = float(umbrales.get("v_norm_min",  2.0))  # FIX v_norm_min default — 2026-04-06
+        prob_min = float(umbrales.get("prob_tp_min", 0.35))
+        rr_min   = float(umbrales.get("rr_min",      1.30))
+
+        # v_norm >= v_norm_min: shock de volatilidad suficiente
+        # v_norm = sigma_norm² — lift 19× validado en análisis forense PAXG
+        if v_norm < v_min:
+            return self._reject(
+                f"Commodity: v_norm={v_norm:.2f} < {v_min:.1f} "
+                f"(shock insuficiente)")
+
+        # prob_tp desde simulación Monte Carlo — señal estadísticamente válida
+        if prob_tp < prob_min:
+            return self._reject(
+                f"Commodity: prob_tp={prob_tp:.2f} < {prob_min:.2f} "
+                f"(señal débil)")
+
+        # RR >= rr_min (adimensional, mismo umbral que en heston_sl_tp.py)
+        if rr < rr_min:
+            return self._reject(
+                f"Commodity: RR={rr:.2f} < {rr_min:.2f}")
+
+        # ── SL/TP pre-calculados por el sistema Heston normalizado ─────────────
+        sl  = float(scanner_row.get("sl_override",  0.0))
+        tp1 = float(scanner_row.get("tp1_override", 0.0))
+        tp2 = float(scanner_row.get("tp2_override", 0.0))
+        tp3 = float(scanner_row.get("tp3_override", 0.0))
+        if sl <= 0:
+            return self._reject("Commodity: sl_override inválido (= 0)")
+
+        levels = {
+            "sl"      : sl,
+            "tp1"     : tp1,
+            "tp2"     : tp2,
+            "tp3"     : tp3,
+            "trailing": sl,
+            "rr_ratio": rr,
+        }
+
+        atr = float(scanner_row.get("atr_last", price * 0.001))
+        if atr <= 0:
+            atr = price * 0.001
+
+        # ── Position sizing ────────────────────────────────────────────────────
+        capital_free   = self.capital - self.capital_deployed
+        jens_score_val = float(scanner_row.get("jens_score", 60.0))
+        vol_regime     = "NORMAL"
+
+        # 60% del MAX_POSITION_PCT — tamaño conservador para commodities
+        sizing = self._calculate_position_size(
+            price, levels["sl"], atr, vol_regime, capital_free,
+            kelly_f          = RISK_PER_TRADE_PCT / 100,
+            max_position_pct = MAX_POSITION_PCT * 0.60,
+        )
+
+        # Escalar por ode_sizing del pipeline Heston (0.6 para todos los shocks)
+        _ode_siz_key = "ode_sizing_long" if direction == "LONG" else "ode_sizing_short"
+        _commodity_sizing = float(scanner_row.get(_ode_siz_key, 0.6))
+        if 0.0 < _commodity_sizing < 1.0:
+            sizing["qty"]       *= _commodity_sizing
+            sizing["usdt"]      *= _commodity_sizing
+            sizing["risk_usdt"] *= _commodity_sizing
+
+        if sizing["qty"] <= 0:
+            return self._reject(
+                "Commodity: Qty=0 — SL demasiado cercano al precio")
+
+        # Max hold extendido: commodities se mueven más lento que crypto
+        _max_hold_override = float(COMMODITY_MAX_HOLD * 4.0)  # en horas
+
+        log.info(
+            "[COMMODITY_HESTON] %s %s entry=%.4f sl=%.4f tp1=%.4f "
+            "rr=%.2f v_norm=%.2f prob_tp=%.2f F_norm=%.3f",
+            symbol, direction, price,
+            levels["sl"], levels["tp1"],
+            rr, v_norm, prob_tp,
+            float(scanner_row.get("F_norm", 0.0)),
+        )
+
+        return {
+            "approved"               : True,
+            "direction"              : direction,
+            "reason"                 : "Commodity Heston — señal normalizada aprobada",
+            "entry"                  : price,
+            "sl"                     : levels["sl"],
+            "tp1"                    : levels["tp1"],
+            "tp2"                    : levels["tp2"],
+            "tp3"                    : levels["tp3"],
+            "trailing"               : levels["trailing"],
+            "position_size"          : sizing["usdt"],
+            "qty"                    : sizing["qty"],
+            "rr_ratio"               : rr,
+            "risk_usdt"              : sizing["risk_usdt"],
+            "atr_used"               : atr,
+            "vol_regime"             : vol_regime,
+            "jens_score"             : jens_score_val,
+            "leverage"               : 1,
+            "category"               : "COMMODITY",
+            "is_jenkins_direct"      : False,
+            "token_profile"          : "commodity_heston",
+            "macro_reason"           : "",
+            "is_commodity"           : True,
+            "max_hold_hours_override": _max_hold_override,
+            "pipeline"               : "COMMODITY_HESTON",
+            "sector"                 : "COMMODITY",
+            "sector_activation_level": 0.0,
+            "p_tp1"                  : prob_tp,
+            "p_meta"                 : {},
+            "ode_sizing"             : _commodity_sizing,
+            "ews_Phi"                : 0.0,
+        }
+
     def _calculate_position_size(
         self, price: float, sl: float, atr: float,
         vol_regime: str, capital_free: float,
         kelly_f: float = RISK_PER_TRADE_PCT / 100,
+        max_position_pct: float = MAX_POSITION_PCT,
     ) -> dict:
         risk_usdt = self.capital * kelly_f
         sl_dist   = abs(price - sl)
@@ -967,8 +1426,8 @@ class RiskEngine:
         regime_factor = VOL_REGIME_FACTOR.get(vol_regime, 1.0)
         usdt_adjusted = usdt_raw * regime_factor
 
-        # Limite absoluto (Thorp — nunca > 10% del capital)
-        max_usdt   = self.capital * MAX_POSITION_PCT
+        # Limite por conviccion (dinamico segun Jens score — Fix 2)
+        max_usdt   = self.capital * max_position_pct
         usdt_final = min(usdt_adjusted, max_usdt, capital_free * 0.95)
         qty_final  = usdt_final / price if price > 0 else 0.0
 
@@ -1100,31 +1559,60 @@ class RiskEngine:
             pass
 
     def update_after_close(self, pnl_usdt: float, won: bool) -> None:
-        """Actualizar estado tras cerrar un trade."""
-        self.capital          += pnl_usdt
-        self.capital_peak      = max(self.capital_peak, self.capital)
-        self.daily_loss_usdt  += min(0.0, pnl_usdt)
-        # n_open_trades: gestionado por PaperTrader bajo self._lock (atómico con pop())
+        """
+        Actualizar estado tras el CIERRE FINAL de un trade.
+        pnl_usdt = delta del cierre final SOLAMENTE (no el acumulado total).
+        Los PnL de TP1/TP2 ya fueron contabilizados por update_partial_close().
+        """
+        with self._lock:
+            self.capital          += pnl_usdt
+            self.capital_peak      = max(self.capital_peak, self.capital)
+            self.daily_loss_usdt  += min(0.0, pnl_usdt)
+            # n_open_trades: gestionado por PaperTrader bajo self._lock (atómico con pop())
 
-        if not won:
-            self.consecutive_loss += 1
-            if self.consecutive_loss >= CONSECUTIVE_LOSS_LIMIT:
-                self._pause(
-                    f"{self.consecutive_loss} perdidas consecutivas — pausa 2h",
-                    hours=2)
-        else:
-            self.consecutive_loss = 0
+            if not won:
+                self.consecutive_loss += 1
+                if self.consecutive_loss >= CONSECUTIVE_LOSS_LIMIT:
+                    self._pause(
+                        f"{self.consecutive_loss} perdidas consecutivas — pausa 2h",
+                        hours=2)
+            else:
+                self.consecutive_loss = 0
+
+    def update_partial_close(self, pnl_neto: float) -> None:
+        """
+        Actualiza capital tras cierre PARCIAL (TP1 o TP2).
+        No toca consecutive_loss ni daily_loss — eso es solo del cierre final.
+        """
+        with self._lock:
+            self.capital      += pnl_neto
+            self.capital_peak  = max(self.capital_peak, self.capital)
 
     def register_open(self, usdt: float, category: str = "C") -> None:
-        self.n_open_trades    += 1
-        self.capital_deployed += usdt
+        with self._lock:
+            self.n_open_trades    += 1
+            self.capital_deployed += usdt
 
     def register_close(self, usdt: float, category: str = "C") -> None:
-        self.capital_deployed  = max(0.0, self.capital_deployed - usdt)
+        with self._lock:
+            self.capital_deployed  = max(0.0, self.capital_deployed - usdt)
+
+    def register_partial_close(self, fraccion: float) -> None:
+        """
+        Reduce capital_deployed proporcionalmente al cierre parcial.
+        fraccion = porción cerrada del position_size original (ej: 0.40 para TP1).
+        Llamar ANTES de register_close() del cierre final para evitar doble resta.
+        """
+        with self._lock:
+            reduccion = self.capital_deployed * fraccion
+            self.capital_deployed = max(0.0, self.capital_deployed - reduccion)
 
     # ── Helpers ───────────────────────────────────────────────
 
     def _reject(self, reason: str) -> dict:
+        # [DIAG] Acumular rechazos por gate — borrar tras diagnóstico
+        _k = reason[:60]
+        self._gate_rechazos[_k] = self._gate_rechazos.get(_k, 0) + 1
         return {"approved": False, "direction": None, "reason": reason}
 
     def _today_ts(self) -> float:

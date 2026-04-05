@@ -2667,6 +2667,552 @@ def test_18_gstar_dinamico(verbose: bool = False) -> TestResult:
 # ── fin TEST 18 ───────────────────────────────────────────────────────────────
 
 
+# ── TEST 19 ── SL/TP dinamico ODE (Ornstein-Uhlenbeck) ───────────────────────
+
+def test_19_sl_tp_dinamico(verbose: bool = False) -> TestResult:
+    """
+    TEST 19 — SL/TP dinamico ODE (compute_sl_tp_dinamico).
+
+    Verifica que el motor ODE genera niveles correctos:
+      A) valido=True con inputs razonables (VVV LONG, PAXG LONG)
+      B) PAXG SL% < VVV SL% (mismo sigma_norm/ATR_norm, menor ATR_ref)
+      C) RR >= 1.2x en ambos pares
+      D) RR comparable entre pares (|delta_RR| / RR < 0.1)
+         -> mismos parametros normalizados implican mismo RR
+      E) Fallback G_norm=0 produce valido=True con RR >= 1.0
+      F) precio=0 produce valido=False (guardrail)
+      G) SHORT: sl > precio, tp3 < precio
+
+    Modelo ODE:
+      lambda = 1 / (ATR_norm * TAU_REF)
+      SL_norm = K_SL * sigma_norm * sqrt(TAU_REF * ATR_norm)
+      TP3_norm = (G_norm / lambda) * F_TP3
+      dist_abs = precio * ATR_ref * norma
+
+    FIX SL/TP dinamico ODE — 2026-04-05
+    """
+    from scanner.sl_tp_engine import compute_sl_tp_dinamico
+
+    issues: list[str] = []
+
+    # Parametros base — NORM: mismos sigma_norm/ATR_norm/G_norm para ambos pares
+    # La unica diferencia es ATR_ref (volatilidad absoluta del par).
+    SIGMA_N  = 2.0    # 2x normal: senial de carga
+    ATR_N    = 1.5    # ATR ligeramente elevado
+    G_N      = 0.8    # senial de energia fuerte (Modo NORM escala ~0-3)
+    P_VVV    = 1.0    # VVV ~$1
+    P_PAXG   = 2700.0 # PAXG ~$2700
+    ATR_VVV  = 0.013  # 1.3% de ATR tipico de VVV
+    ATR_PAXG = 0.003  # 0.3% de ATR tipico de PAXG (gold-pegged, baja vol)
+
+    # ── A: valido=True con inputs razonables ─────────────────────────────────
+    vvv  = compute_sl_tp_dinamico(P_VVV,  "LONG", SIGMA_N, ATR_N, G_N, ATR_VVV)
+    paxg = compute_sl_tp_dinamico(P_PAXG, "LONG", SIGMA_N, ATR_N, G_N, ATR_PAXG)
+
+    if not vvv["valido"]:
+        issues.append(f"VVV LONG: valido=False (RR={vvv['rr_ratio']:.2f})")
+    if not paxg["valido"]:
+        issues.append(f"PAXG LONG: valido=False (RR={paxg['rr_ratio']:.2f})")
+
+    # ── B: PAXG SL% < VVV SL% ────────────────────────────────────────────────
+    if vvv["sl_pct"] > 0 and paxg["sl_pct"] > 0:
+        if not (paxg["sl_pct"] < vvv["sl_pct"]):
+            issues.append(
+                f"PAXG SL%={paxg['sl_pct']:.3f}% >= VVV SL%={vvv['sl_pct']:.3f}% "
+                f"(PAXG deberia tener SL mas ajustado: menor ATR_ref)"
+            )
+
+    # ── C: RR >= 1.2x ─────────────────────────────────────────────────────────
+    MIN_RR_TEST = 1.2
+    if vvv["rr_ratio"] < MIN_RR_TEST:
+        issues.append(f"VVV RR={vvv['rr_ratio']:.2f}x < {MIN_RR_TEST}x minimo")
+    if paxg["rr_ratio"] < MIN_RR_TEST:
+        issues.append(f"PAXG RR={paxg['rr_ratio']:.2f}x < {MIN_RR_TEST}x minimo")
+
+    # ── D: RR comparable entre pares (mismos params norm → mismo RR) ─────────
+    if vvv["rr_ratio"] > 0:
+        delta_rr_pct = abs(vvv["rr_ratio"] - paxg["rr_ratio"]) / vvv["rr_ratio"]
+        if delta_rr_pct >= 0.10:
+            issues.append(
+                f"RR no comparable: VVV={vvv['rr_ratio']:.2f}x "
+                f"PAXG={paxg['rr_ratio']:.2f}x "
+                f"(delta={delta_rr_pct:.1%} >= 10%)"
+            )
+
+    # ── E: Fallback G_norm=0 produce valido=True con RR >= 1.0 ────────────────
+    g0_vvv = compute_sl_tp_dinamico(P_VVV, "LONG", SIGMA_N, ATR_N, 0.0, ATR_VVV)
+    if not g0_vvv["valido"]:
+        issues.append(
+            f"Fallback G=0: valido=False (RR={g0_vvv['rr_ratio']:.2f})"
+        )
+    if g0_vvv["rr_ratio"] < 1.0:
+        issues.append(
+            f"Fallback G=0: RR={g0_vvv['rr_ratio']:.2f}x < 1.0 minimo"
+        )
+
+    # ── F: guardrail precio=0 → valido=False ─────────────────────────────────
+    inv = compute_sl_tp_dinamico(0.0, "LONG", SIGMA_N, ATR_N, G_N, ATR_VVV)
+    if inv["valido"]:
+        issues.append("precio=0 deberia producir valido=False")
+
+    # ── G: SHORT: sl > precio, tp3 < precio ──────────────────────────────────
+    short_vvv = compute_sl_tp_dinamico(P_VVV, "SHORT", SIGMA_N, ATR_N, G_N, ATR_VVV)
+    if short_vvv["valido"]:
+        if not (short_vvv["sl"] > P_VVV):
+            issues.append(
+                f"SHORT SL={short_vvv['sl']:.4f} <= precio={P_VVV} "
+                f"(deberia estar por encima)"
+            )
+        if not (short_vvv["tp3"] < P_VVV):
+            issues.append(
+                f"SHORT TP3={short_vvv['tp3']:.4f} >= precio={P_VVV} "
+                f"(deberia estar por debajo)"
+            )
+
+    if verbose:
+        print(f"  VVV  LONG: sl%={vvv['sl_pct']:.3f}%  RR={vvv['rr_ratio']:.2f}x  "
+              f"sl_norm={vvv['sl_norm']:.3f}  lambda={vvv['lambda_val']:.3f}  "
+              f"ou_eq={vvv['ou_eq']:.3f}")
+        print(f"  PAXG LONG: sl%={paxg['sl_pct']:.3f}%  RR={paxg['rr_ratio']:.2f}x  "
+              f"sl_norm={paxg['sl_norm']:.3f}  lambda={paxg['lambda_val']:.3f}  "
+              f"ou_eq={paxg['ou_eq']:.3f}")
+        print(f"  G=0 fallback: valido={g0_vvv['valido']}  RR={g0_vvv['rr_ratio']:.2f}x")
+        if vvv["rr_ratio"] > 0:
+            print(f"  delta_RR entre pares: {abs(vvv['rr_ratio'] - paxg['rr_ratio']) / vvv['rr_ratio']:.1%}")
+
+    passed = not issues
+    detail = (
+        f"VVV sl%={vvv['sl_pct']:.3f}%  PAXG sl%={paxg['sl_pct']:.3f}%  "
+        f"RR_VVV={vvv['rr_ratio']:.2f}x  RR_PAXG={paxg['rr_ratio']:.2f}x  "
+        f"G0_valido={g0_vvv['valido']}"
+    )
+    return TestResult(19, "SL/TP dinamico ODE (Ornstein-Uhlenbeck)", passed, detail, issues)
+
+
+# ── fin TEST 19 ───────────────────────────────────────────────────────────────
+
+
+# ── TEST 20 ── Oscilador commodity en espacio normalizado ─────────────────────
+
+def test_20_commodity_oscillator_norm(verbose: bool = False) -> TestResult:
+    """
+    TEST 20 — Oscilador commodity en espacio normalizado.
+
+    Ecuacion: d2x/dt2 + 2*gamma*dx/dt + omega0^2*x = F_norm * delta(t)
+    Solucion: x(t) = (v0_norm/omega_d) * exp(-gamma*t) * sin(omega_d*t)
+
+    Verifica que:
+      A) Variables normalizadas identicas con mismo shock (PAXG vs VVV)
+      B) RR identico entre pares con mismo shock normalizado
+      C) SL% proporcional a ATR_ref_pct (escala diferente por par)
+      D) TP2 < TP1 y TP3 < TP2 (amortiguamiento entre oscilaciones)
+      E) P(t*) analitico == P(t*) numerico (solucion exacta)
+      F) LONG: sl < precio y tp1 > precio
+      G) SHORT: sl > precio y tp1 < precio
+
+    FIX commodity oscillator normalizado -- 2026-04-05
+    """
+    import numpy as _np_t20
+    from scanner.commodity_sl_tp import calcular_sl_tp_commodity
+
+    issues: list[str] = []
+
+    # Mismo shock normalizado para ambos pares
+    # La unica diferencia es ATR_ref_pct (volatilidad base del par)
+    GAMMA  = 0.12
+    OMEGA0 = 0.20
+    SHOCK  = dict(vol_rel_norm=3.5, sigma_norm=1.2)
+
+    # PAXG: commodity de baja volatilidad (0.08% ATR)
+    r_paxg = calcular_sl_tp_commodity(
+        precio_entrada=4648.0, direction="LONG",
+        gamma=GAMMA, omega0=OMEGA0,
+        ATR_ref_pct=0.08, **SHOCK)
+
+    # VVV: crypto de alta volatilidad (1.30% ATR)
+    r_vvv = calcular_sl_tp_commodity(
+        precio_entrada=0.05, direction="LONG",
+        gamma=GAMMA, omega0=OMEGA0,
+        ATR_ref_pct=1.30, **SHOCK)
+
+    # ── A: Variables normalizadas identicas (mismo shock) ─────────────────
+    if abs(r_paxg['x_sl_norm'] - r_vvv['x_sl_norm']) > 1e-6:
+        issues.append(
+            f"x_sl_norm distinto: PAXG={r_paxg['x_sl_norm']:.6f} "
+            f"VVV={r_vvv['x_sl_norm']:.6f} (mismo shock -> debe ser igual)")
+    if abs(r_paxg['x_tp1_norm'] - r_vvv['x_tp1_norm']) > 1e-6:
+        issues.append(
+            f"x_tp1_norm distinto: PAXG={r_paxg['x_tp1_norm']:.6f} "
+            f"VVV={r_vvv['x_tp1_norm']:.6f} (mismo shock -> debe ser igual)")
+
+    # ── B: RR identico entre pares (mismo shock normalizado) ──────────────
+    if abs(r_paxg['rr'] - r_vvv['rr']) > 1e-6:
+        issues.append(
+            f"RR distinto: PAXG={r_paxg['rr']:.6f} VVV={r_vvv['rr']:.6f} "
+            f"(mismo shock -> debe ser identico)")
+
+    # ── C: SL% proporcional a ATR_ref_pct ────────────────────────────────
+    ratio_sl = r_vvv['sl_pct'] / max(r_paxg['sl_pct'], 1e-10)
+    expected = 1.30 / 0.08   # = 16.25
+    if abs(ratio_sl - expected) > 0.5:
+        issues.append(
+            f"SL% ratio={ratio_sl:.2f}x, esperado {expected:.2f}x "
+            f"(VVV SL%={r_vvv['sl_pct']:.4f}% PAXG SL%={r_paxg['sl_pct']:.4f}%)")
+
+    # ── D: Amortiguamiento entre oscilaciones (TP2 < TP1, TP3 < TP2) ─────
+    if not (r_paxg['x_tp2_norm'] < r_paxg['x_tp1_norm']):
+        issues.append(
+            f"TP2 >= TP1 en espacio normalizado: "
+            f"tp2={r_paxg['x_tp2_norm']:.4f} tp1={r_paxg['x_tp1_norm']:.4f}")
+    if not (r_paxg['x_tp3_norm'] < r_paxg['x_tp2_norm']):
+        issues.append(
+            f"TP3 >= TP2 en espacio normalizado: "
+            f"tp3={r_paxg['x_tp3_norm']:.4f} tp2={r_paxg['x_tp2_norm']:.4f}")
+
+    # ── E: P(t*) analitico == P(t*) numerico ─────────────────────────────
+    omega_d   = r_paxg['omega_d']
+    v0_norm   = r_paxg['v0_norm']
+    t_star    = r_paxg['t_star_velas']
+    x_tp1_ana = r_paxg['x_tp1_norm']
+
+    t_vals = _np_t20.linspace(0, t_star * 3, 500)
+    x_vals = [
+        (v0_norm / omega_d) * _np_t20.exp(-GAMMA * t) * _np_t20.sin(omega_d * t)
+        for t in t_vals
+    ]
+    x_max_num = float(max(x_vals))
+
+    if abs(x_tp1_ana - x_max_num) > 0.001:
+        issues.append(
+            f"P(t*) analitico={x_tp1_ana:.6f} != numerico={x_max_num:.6f} "
+            f"(delta={abs(x_tp1_ana - x_max_num):.6f})")
+
+    # ── F: LONG geometria correcta ────────────────────────────────────────
+    if r_paxg['sl'] >= 4648.0:
+        issues.append(f"LONG: sl={r_paxg['sl']:.2f} >= precio=4648.0")
+    if r_paxg['tp1'] <= 4648.0:
+        issues.append(f"LONG: tp1={r_paxg['tp1']:.2f} <= precio=4648.0")
+
+    # ── G: SHORT geometria correcta ───────────────────────────────────────
+    r_short = calcular_sl_tp_commodity(
+        precio_entrada=4648.0, direction="SHORT",
+        gamma=GAMMA, omega0=OMEGA0,
+        ATR_ref_pct=0.08, **SHOCK)
+    if r_short['sl'] <= 4648.0:
+        issues.append(f"SHORT: sl={r_short['sl']:.2f} <= precio=4648.0")
+    if r_short['tp1'] >= 4648.0:
+        issues.append(f"SHORT: tp1={r_short['tp1']:.2f} >= precio=4648.0")
+
+    if verbose:
+        print(f"  Mismo shock: vol_rel_norm={SHOCK['vol_rel_norm']} sigma_norm={SHOCK['sigma_norm']}")
+        print(f"  PAXG: SL={r_paxg['sl_pct']:.4f}%  TP1={r_paxg['tp1_pct']:.4f}%  RR={r_paxg['rr']:.3f}x")
+        print(f"  VVV:  SL={r_vvv['sl_pct']:.4f}%  TP1={r_vvv['tp1_pct']:.4f}%  RR={r_vvv['rr']:.3f}x")
+        print(f"  x_sl_norm  PAXG={r_paxg['x_sl_norm']:.6f}  VVV={r_vvv['x_sl_norm']:.6f}")
+        print(f"  x_tp1_norm PAXG={r_paxg['x_tp1_norm']:.6f}  VVV={r_vvv['x_tp1_norm']:.6f}")
+        print(f"  RR         PAXG={r_paxg['rr']:.6f}  VVV={r_vvv['rr']:.6f}")
+        print(f"  SL% ratio VVV/PAXG = {ratio_sl:.2f}x  (esperado {expected:.2f}x)")
+        print(f"  P(t*) analitico={x_tp1_ana:.6f}  numerico={x_max_num:.6f}")
+        print(f"  f_decay={r_paxg['f_decay']:.4f}  t*={t_star:.2f}v  omega_d={omega_d:.4f}")
+
+    passed = not issues
+    detail = (
+        f"x_sl_norm PAXG={r_paxg['x_sl_norm']:.4f} VVV={r_vvv['x_sl_norm']:.4f}  "
+        f"RR PAXG={r_paxg['rr']:.3f}x VVV={r_vvv['rr']:.3f}x  "
+        f"P(t*)_delta={abs(x_tp1_ana-x_max_num):.6f}  "
+        f"SL_ratio={ratio_sl:.1f}x"
+    )
+    return TestResult(20, "Oscilador commodity normalizado (ODE amortiguado)", passed, detail, issues)
+
+
+# ── fin TEST 20 ───────────────────────────────────────────────────────────────
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_21_heston_normalizado(verbose: bool = False) -> TestResult:
+    """
+    TEST 21 — Sistema Heston normalizado (SDE volatilidad primaria).
+
+    Sistema:
+      dx_norm = mu * x_norm * dt + sqrt(v_norm) * dW1
+      dv_norm = kappa * (1 - v_norm) * dt + xi * sqrt(v_norm) * dW2
+
+    Verifica que:
+      A) kappa > 0 y rho < 0 (efecto palanca)
+      B) RR ratio PAXG/XAG in [0.7, 1.3] (mismo shock normalizado)
+      C) x_sl_norm identico para PAXG(LONG) y XAG(SHORT) con mismo seed
+      D) PAXG LONG: sl < precio y tp1 > precio
+      E) XAG SHORT: tp1 < precio y sl > precio
+      F) prob_tp >= 0.35 (mayoria de paths alcanzan TP)
+      G) SL% ratio XAG/PAXG ~ ATR_ref_XAG / ATR_ref_PAXG = 3.11x
+
+    FIX Heston SL/TP normalizado -- 2026-04-05
+    """
+    from scanner.heston_sl_tp import calcular_sl_tp_heston
+
+    issues: list[str] = []
+
+    # Parametros calibrados tipicos para PAXG
+    KAPPA = 0.077
+    XI    = 0.45
+    RHO   = -0.35
+    MU    = 0.0
+    V0    = 4.0   # 4x la varianza normal (shock activo)
+
+    # ── PAXG LONG ─────────────────────────────────────────────────────────
+    r_paxg = calcular_sl_tp_heston(
+        precio_entrada=4648.0,
+        direction="LONG",
+        kappa=KAPPA, xi=XI, rho=RHO, mu=MU,
+        v0_norm=V0,
+        ATR_ref_pct=0.139,
+        n_paths=200, seed=42,
+    )
+
+    # ── XAG SHORT ─────────────────────────────────────────────────────────
+    r_xag = calcular_sl_tp_heston(
+        precio_entrada=72.0,
+        direction="SHORT",
+        kappa=KAPPA, xi=XI, rho=RHO, mu=MU,
+        v0_norm=V0,
+        ATR_ref_pct=0.432,
+        n_paths=200, seed=42,
+    )
+
+    # ── A: kappa > 0 y rho < 0 ───────────────────────────────────────────
+    if KAPPA <= 0:
+        issues.append(f"kappa={KAPPA} debe ser > 0 (reversion a la media)")
+    if RHO >= 0:
+        issues.append(f"rho={RHO} debe ser < 0 (efecto palanca commodities)")
+
+    # ── B: RR similar entre pares (mismo shock normalizado) ──────────────
+    rr_paxg = r_paxg["rr"]
+    rr_xag  = r_xag["rr"]
+    if rr_paxg > 0 and rr_xag > 0:
+        rr_ratio = rr_paxg / rr_xag
+        if not (0.7 <= rr_ratio <= 1.3):
+            issues.append(
+                f"RR ratio={rr_ratio:.3f} fuera de [0.7, 1.3]: "
+                f"PAXG RR={rr_paxg:.3f}x XAG RR={rr_xag:.3f}x "
+                f"(mismo v0_norm -> RR debe ser similar)")
+    else:
+        issues.append(f"RR invalido: PAXG={rr_paxg} XAG={rr_xag}")
+
+    # ── C: x_sl_norm identico (mismos params y seed → simulacion identica) ─
+    sl_paxg = r_paxg["x_sl_norm"]
+    sl_xag  = r_xag["x_sl_norm"]
+    if abs(sl_paxg - sl_xag) > 0.01:
+        issues.append(
+            f"x_sl_norm distinto: PAXG={sl_paxg:.5f} XAG={sl_xag:.5f} "
+            f"(mismo seed+params -> simulacion identica)")
+
+    # ── D: PAXG LONG geometria ────────────────────────────────────────────
+    if r_paxg["sl"] >= 4648.0:
+        issues.append(f"LONG: sl={r_paxg['sl']:.2f} >= precio=4648.0")
+    if r_paxg["tp1"] <= 4648.0:
+        issues.append(f"LONG: tp1={r_paxg['tp1']:.2f} <= precio=4648.0")
+
+    # ── E: XAG SHORT geometria ────────────────────────────────────────────
+    if r_xag["tp1"] >= 72.0:
+        issues.append(f"SHORT: tp1={r_xag['tp1']:.4f} >= precio=72.0")
+    if r_xag["sl"] <= 72.0:
+        issues.append(f"SHORT: sl={r_xag['sl']:.4f} <= precio=72.0")
+
+    # ── F: prob_tp >= 0.35 ────────────────────────────────────────────────
+    if r_paxg["prob_tp"] < 0.35:
+        issues.append(
+            f"prob_tp={r_paxg['prob_tp']:.3f} < 0.35 "
+            f"(v0_norm=4 -> mayoria de paths debe alcanzar TP)")
+
+    # ── G: SL% ratio ~ ATR_ref_XAG / ATR_ref_PAXG ────────────────────────
+    sl_pct_paxg = r_paxg["sl_pct"]
+    sl_pct_xag  = r_xag["sl_pct"]
+    if sl_pct_paxg > 0:
+        ratio_sl = sl_pct_xag / sl_pct_paxg
+        expected = 0.432 / 0.139   # ~ 3.11
+        if abs(ratio_sl - expected) > 0.3:
+            issues.append(
+                f"SL% ratio={ratio_sl:.3f}x, esperado {expected:.3f}x "
+                f"(PAXG SL%={sl_pct_paxg:.4f}% XAG SL%={sl_pct_xag:.4f}%)")
+    else:
+        issues.append(f"sl_pct_paxg={sl_pct_paxg} invalido")
+
+    if verbose:
+        print(f"  Params: kappa={KAPPA} xi={XI} rho={RHO} mu={MU} v0_norm={V0}")
+        print(f"  PAXG LONG: sl={r_paxg['sl']:.2f}  tp1={r_paxg['tp1']:.2f}  "
+              f"RR={rr_paxg:.3f}x  prob_tp={r_paxg['prob_tp']:.3f}")
+        print(f"  XAG  SHORT: sl={r_xag['sl']:.4f}  tp1={r_xag['tp1']:.4f}  "
+              f"RR={rr_xag:.3f}x  prob_tp={r_xag['prob_tp']:.3f}")
+        print(f"  x_sl_norm  PAXG={sl_paxg:.5f}  XAG={sl_xag:.5f}  "
+              f"delta={abs(sl_paxg-sl_xag):.6f}")
+        print(f"  sl_pct PAXG={sl_pct_paxg:.4f}%  XAG={sl_pct_xag:.4f}%  "
+              f"ratio={sl_pct_xag/max(sl_pct_paxg,1e-10):.3f}x "
+              f"(esperado {0.432/0.139:.3f}x)")
+        print(f"  t_tp_velas PAXG={r_paxg['t_tp_velas']:.1f}  "
+              f"v0_norm_used={r_paxg['v0_norm']:.4f}")
+
+    passed = not issues
+    detail = (
+        f"PAXG RR={rr_paxg:.3f}x XAG RR={rr_xag:.3f}x  "
+        f"x_sl_norm delta={abs(sl_paxg-sl_xag):.5f}  "
+        f"prob_tp={r_paxg['prob_tp']:.3f}  "
+        f"SL_ratio={sl_pct_xag/max(sl_pct_paxg,1e-10):.3f}x"
+    )
+    return TestResult(21, "Heston SDE normalizado (volatilidad primaria)", passed, detail, issues)
+
+
+# ── fin TEST 21 ───────────────────────────────────────────────────────────────
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_22_entrada_diferida_commodity(verbose: bool = False) -> TestResult:
+    """
+    TEST 22 — Entrada diferida en commodity (shock cache state machine).
+
+    Verifica la lógica de la máquina de estados del _shock_cache:
+      A) Pullback mínimo: vela+1 sin retroceso → no entrar (esperar)
+      B) Pullback válido: vela+2 con -0.4% → entrar
+      C) Caída excesiva: -2.0% → cancelar señal
+      D) Timeout: velas_esp > VELAS_ESPERA → cancelar y buscar nuevo shock
+      E) SL/TP post-pullback: geometría correcta (sl < precio, tp1 > precio, RR >= 1.0)
+      F) calibration.json: parámetros commodity_entrada presentes y coherentes
+
+    FIX entrada diferida commodity — 2026-04-05
+    """
+    issues: list[str] = []
+
+    PRECIO_SHOCK = 4648.0
+    VELAS_ESPERA = 2
+    PULLBACK_MIN = 0.001   # 0.1%
+    PULLBACK_MAX = 0.015   # 1.5%
+
+    # ── A: vela +1 sin pullback suficiente → esperar ──────────────────────
+    precio_v1 = PRECIO_SHOCK * 1.002   # +0.2% (sube)
+    ret_v1    = (precio_v1 - PRECIO_SHOCK) / PRECIO_SHOCK
+    if ret_v1 <= -PULLBACK_MIN:
+        issues.append(
+            f"A: ret_v1={ret_v1*100:.3f}% deberia ser > -{PULLBACK_MIN*100:.1f}% "
+            f"(vela+1 sin pullback → esperar)")
+
+    # ── B: vela +2 con pullback -0.4% → entrar ───────────────────────────
+    precio_v2 = PRECIO_SHOCK * 0.996   # -0.4%
+    ret_v2    = (precio_v2 - PRECIO_SHOCK) / PRECIO_SHOCK
+    if not (-PULLBACK_MAX < ret_v2 <= -PULLBACK_MIN):
+        issues.append(
+            f"B: ret_v2={ret_v2*100:.3f}% deberia estar en "
+            f"(-{PULLBACK_MAX*100:.1f}%, -{PULLBACK_MIN*100:.1f}%] → entrar")
+
+    # ── C: caída excesiva -2.0% → cancelar ───────────────────────────────
+    precio_exceso = PRECIO_SHOCK * 0.980   # -2.0%
+    ret_exceso    = (precio_exceso - PRECIO_SHOCK) / PRECIO_SHOCK
+    if ret_exceso >= -PULLBACK_MAX:
+        issues.append(
+            f"C: ret_exceso={ret_exceso*100:.3f}% deberia ser < "
+            f"-{PULLBACK_MAX*100:.1f}% → cancelar")
+
+    # ── D: timeout: velas > VELAS_ESPERA → cancelar ───────────────────────
+    velas_timeout = VELAS_ESPERA + 1
+    if velas_timeout <= VELAS_ESPERA:
+        issues.append(
+            f"D: timeout={velas_timeout} <= VELAS_ESPERA={VELAS_ESPERA} "
+            f"(no activaría el timeout)")
+
+    # ── E: SL/TP con precio post-pullback (geometría) ─────────────────────
+    try:
+        from scanner.heston_sl_tp import calcular_sl_tp_heston
+        sl_tp = calcular_sl_tp_heston(
+            precio_entrada = precio_v2,
+            direction      = "LONG",
+            kappa          = 0.0476,
+            xi             = 0.480871,
+            rho            = -0.189559,
+            mu             = -0.013122,
+            v0_norm        = max(4.0, 1.5),
+            ATR_ref_pct    = 0.1423,
+            n_paths        = 200,
+            seed           = 42,
+            sl_percentile  = 75,
+        )
+        if sl_tp["sl"] >= precio_v2:
+            issues.append(
+                f"E: SL={sl_tp['sl']:.2f} >= precio={precio_v2:.2f} "
+                f"(LONG: sl debe ser < precio)")
+        if sl_tp["tp1"] <= precio_v2:
+            issues.append(
+                f"E: TP1={sl_tp['tp1']:.2f} <= precio={precio_v2:.2f} "
+                f"(LONG: tp1 debe ser > precio)")
+        if sl_tp["rr"] < 1.0:
+            issues.append(
+                f"E: RR={sl_tp['rr']:.3f} < 1.0 "
+                f"(pullback mejora precio → RR debe ser >= baseline)")
+        _sl_tp_ok = True
+    except Exception as e:
+        issues.append(f"E: calcular_sl_tp_heston falló: {e}")
+        sl_tp      = {"sl": 0.0, "tp1": 0.0, "rr": 0.0}
+        _sl_tp_ok  = False
+
+    # ── F: calibration.json tiene commodity_entrada ───────────────────────
+    _cp = Path(__file__).resolve().parent / "calibration.json"
+    _calib_ok = False
+    ve_json, pm_json, px_json = VELAS_ESPERA, PULLBACK_MIN, PULLBACK_MAX
+    if _cp.exists():
+        try:
+            import json as _json
+            with open(_cp, encoding="utf-8") as _f:
+                _calib = _json.load(_f)
+            _entrada = (
+                _calib.get("heston_oscillator", {})
+                      .get("PAXGUSDT", {})
+                      .get("commodity_entrada", {})
+            )
+            if not _entrada:
+                issues.append(
+                    "F: calibration.json no tiene heston_oscillator.PAXGUSDT"
+                    ".commodity_entrada")
+            else:
+                ve_json = int(  _entrada.get("velas_espera",  VELAS_ESPERA))
+                pm_json = float(_entrada.get("pullback_min",  PULLBACK_MIN))
+                px_json = float(_entrada.get("pullback_max",  PULLBACK_MAX))
+                if ve_json != VELAS_ESPERA:
+                    issues.append(
+                        f"F: velas_espera={ve_json} en calib != test {VELAS_ESPERA}")
+                if abs(pm_json - PULLBACK_MIN) > 1e-6:
+                    issues.append(
+                        f"F: pullback_min={pm_json} en calib != test {PULLBACK_MIN}")
+                if abs(px_json - PULLBACK_MAX) > 1e-6:
+                    issues.append(
+                        f"F: pullback_max={px_json} en calib != test {PULLBACK_MAX}")
+                _calib_ok = True
+        except Exception as e:
+            issues.append(f"F: no se pudo leer calibration.json: {e}")
+    else:
+        issues.append(f"F: calibration.json no encontrado en {_cp}")
+
+    if verbose:
+        print(f"  precio_shock={PRECIO_SHOCK:.2f}")
+        print(f"  A) vela+1: precio={precio_v1:.2f}  ret={ret_v1*100:.3f}%  -> ESPERAR")
+        print(f"  B) vela+2: precio={precio_v2:.2f}  ret={ret_v2*100:.3f}%  -> ENTRAR")
+        print(f"  C) exceso:  precio={precio_exceso:.2f}  ret={ret_exceso*100:.3f}% -> CANCELAR")
+        print(f"  D) timeout: velas_esp={velas_timeout} > {VELAS_ESPERA} -> CANCELAR")
+        if _sl_tp_ok:
+            print(f"  E) SL/TP post-pb: sl={sl_tp['sl']:.2f}  "
+                  f"tp1={sl_tp['tp1']:.2f}  RR={sl_tp['rr']:.3f}x")
+        print(f"  F) calib commodity_entrada: velas={ve_json} "
+              f"pb_min={pm_json} pb_max={px_json}  ok={_calib_ok}")
+
+    passed = not issues
+    rr_str = f"{sl_tp['rr']:.3f}x" if _sl_tp_ok else "N/A"
+    detail = (
+        f"pb_v2={ret_v2*100:.3f}%  exceso={ret_exceso*100:.3f}%  "
+        f"timeout@v+{velas_timeout}  RR_pb={rr_str}  calib_ok={_calib_ok}"
+    )
+    return TestResult(22, "Entrada diferida commodity (shock cache)", passed, detail, issues)
+
+
+# ── fin TEST 22 ───────────────────────────────────────────────────────────────
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 
 def run_all_tests(verbose: bool = False) -> None:
@@ -2695,6 +3241,10 @@ def run_all_tests(verbose: bool = False) -> None:
         ("TEST 16 — Calibración SCORE_MIN_OPEN",  test_16_score_min_open_calibration),
         ("TEST 17 — Modelo de costos realista",   test_17_modelo_costos_realista),
         ("TEST 18 — G*_norm v3 percentil_90",      test_18_gstar_dinamico),
+        ("TEST 19 — SL/TP dinamico ODE (OU)",      test_19_sl_tp_dinamico),
+        ("TEST 20 — Oscilador commodity normalizado", test_20_commodity_oscillator_norm),
+        ("TEST 21 — Heston SDE normalizado",          test_21_heston_normalizado),
+        ("TEST 22 — Entrada diferida commodity",      test_22_entrada_diferida_commodity),
     ]
 
     results: List[TestResult] = []

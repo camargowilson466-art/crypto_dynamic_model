@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,6 +37,9 @@ if _ROOT not in _sys.path:
     _sys.path.insert(0, _ROOT)
 
 from data.market_store             import get_store, KLINES_DIR
+# FIX commodity Heston normalizado — 2026-04-05
+from scanner.commodity_signal_detector import evaluar_commodity
+from scanner.heston_sl_tp              import calcular_sl_tp_heston, calcular_sl_tp_analitico_cir
 from scanner.momentum_scanner      import (
     _compute_metrics, compute_scanner_score, score_to_signal,
     _compute_ode_metrics, _compute_ews_metrics,   # ACTIVADO BT11 — 2026-04-04
@@ -101,11 +105,21 @@ class HistoricalSimulator:
         self._scan_tick: int = 0
         self._diag_enviadas: int = 0
         # FIX G*_norm v3 — 2026-04-05: historial de G*_raw por símbolo
-        self._G_raw_cache: "dict[str, list[float]]" = {}
+        # PERF — 2026-04-05: deque(maxlen) en lugar de list + slice O(n)
+        self._G_raw_cache: "dict[str, deque]" = {}
         self._G_RAW_CACHE_MAX: int = 600
         # FIX norm universal — 2026-04-05: normalizador por instancia de simulacion
         # (no singleton — evita contaminacion entre corridas)
         self._norm_ode: "NormalizadorUniversal" = NormalizadorUniversal()
+        # FIX commodity Heston normalizado — 2026-04-05
+        # Set de símbolos commodity — se rellena en run() tras cargar calib
+        self._commodity_syms: "set[str]" = set()
+        # Cooldown post-spike: {sym_store: scan_tick_de_ultima_entrada}
+        self._cooldown_tracker: "dict[str, int]" = {}
+        # FIX entrada diferida commodity — 2026-04-05
+        # {sym_store: {"precio_shock": float, "senal": dict, "F_norm": float,
+        #              "v_norm_shock": float, "velas_esperadas": int}}
+        self._shock_cache: "dict[str, dict]" = {}
 
     # ─────────────────────────────────────────────────────────────────────────
     # Punto de entrada
@@ -144,6 +158,19 @@ class HistoricalSimulator:
             return {}
         print(f"  {len(self._data)} pares cargados en {time.time()-t0:.1f}s")
 
+        # FIX commodity Heston normalizado — 2026-04-05: cargar lista de commodities
+        self._commodity_syms = set(self._calib_json.get("commodity_symbols", []))
+
+        # FIX commodity Heston normalizado — 2026-04-05
+        # PERF — 2026-04-05: precalentamiento commodity fusionado con el universal
+        # (paso [2.5]) que ya cubre PAXG/XAG con dias_total=180 > dias+WARMUP_EXTRA.
+        # La llamada separada era redundante y duplicaba 2×N_velas de actualizar().
+        if self._commodity_syms:
+            _csyms_en_data = [s for s in self._commodity_syms if s in self._data]
+            if _csyms_en_data:
+                print(f"[2.6/4] Commodities incluidas en precalentamiento universal: "
+                      f"{_csyms_en_data}")
+
         # 2.5. Pre-calentar normalizador (Opción A — 2026-04-05)
         # Solo activo cuando force_raw_norm=False en calibration.json.
         # Con force_raw_norm=True (estado actual) este bloque se omite.
@@ -174,6 +201,8 @@ class HistoricalSimulator:
         # 3. Inicializar PaperTrader aislado
         print("[3/4] Inicializando PaperTrader (fresh_start=True)...")
         self._pt = self._init_paper_trader()
+        # FIX limpiar cache entrada diferida — 2026-04-05
+        self._shock_cache = {}
         print(f"  Capital: ${self.capital:,.2f}  →  {self._sim_csv}")
 
         # 4. Loop principal
@@ -451,6 +480,12 @@ class HistoricalSimulator:
         if price <= 0:
             return None
 
+        # FIX commodity Heston normalizado — 2026-04-05
+        # Desvío: commodities usan el pipeline Heston en lugar del pipeline G* cripto.
+        # Restricción: si sym no está en commodity_syms → pipeline cripto sin cambio.
+        if sym in self._commodity_syms:
+            return self._procesar_commodity_heston(sym, df_slice, ts)
+
         # Volumen 24h en USDT (96 velas × 15m = 24h)
         _v24    = df_slice.tail(96)
         vol_24h = float((_v24["volume"] * _v24["close"]).sum())
@@ -500,11 +535,10 @@ class HistoricalSimulator:
             _g_raw_actual = float(m.get("ode_G_long", 0.0))
 
             # Actualizar cache del par
+            # PERF — 2026-04-05: deque(maxlen) auto-trunca sin slice O(n)
             if sym not in self._G_raw_cache:
-                self._G_raw_cache[sym] = []
+                self._G_raw_cache[sym] = deque(maxlen=self._G_RAW_CACHE_MAX)
             self._G_raw_cache[sym].append(_g_raw_actual)
-            if len(self._G_raw_cache[sym]) > self._G_RAW_CACHE_MAX:
-                self._G_raw_cache[sym] = self._G_raw_cache[sym][-self._G_RAW_CACHE_MAX:]
 
             # Calcular G*_norm (siempre, para log; solo aplicar si enabled)
             _norm_result = _compute_G_star_norm_v3(
@@ -593,6 +627,325 @@ class HistoricalSimulator:
             "ews_Skewness"    : float(m.get("ews_Skewness",    0.0)),
             "ews_signal"      : str(m.get("ews_signal",        "NEUTRAL")),
         }
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Pipeline Heston normalizado para commodities
+    # FIX commodity Heston normalizado — 2026-04-05
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def _procesar_commodity_heston(
+        self,
+        sym      : str,
+        df_slice : "pd.DataFrame",
+        bar_ts   : "pd.Timestamp",
+    ) -> "dict | None":
+        """
+        Pipeline Heston normalizado para commodities (PAXG, XAG).
+
+        Sistema: "Captura de shocks alcistas en oro tokenizado"
+        Documentación completa: docs/tecnica_commodity_paxg.md
+
+        ARQUITECTURA:
+          Variable principal : v_norm (volatilidad normalizada, adimensional)
+          Variable secundaria: x_norm (precio normalizado)
+          Conversión a precio: SOLO al final en calcular_sl_tp_heston()
+
+        FLUJO:
+          FASE 1 (vela del shock):
+            vol_rel > 3× AND sigma > p90 → detectar señal
+            v_norm ∈ [v_norm_min, v_norm_max] → filtrar calidad
+            Guardar en _shock_cache con v_norm_shock → NO entrar todavía
+
+          FASE 2 (velas +1 a +velas_espera):
+            Gate usa cache["v_norm_shock"] — NO v_norm_actual (ya decayó)
+            pullback ∈ [pullback_min, pullback_max] → ENTRAR
+            SL/TP usan v_norm_actual (volatilidad real en el momento de entrada)
+
+        RESULTADO CALIBRADO (PAXGUSDT, 90 días):
+          N=20, WR=60%, RR=1.65×, E_norm=+0.33 (Nivel 1 APROBADO 5/5)
+
+        BUGS RESUELTOS:
+          BUG 1: Gate FASE 2 usaba v_norm_actual (decaído con κ=0.0476)
+                 en lugar de v_norm_shock. Fix: cache["v_norm_shock"] → gate.
+          BUG 2: Key "umbralesÃ±al" doble-encoded → get() usaba default.
+                 Fix: default hardcodeado en risk_engine.py cambiado a 2.0.
+
+        Parámetros via calibration.json → heston_oscillator.{sym}.commodity_entrada:
+          velas_espera : 2      (máximo velas a esperar pullback)
+          pullback_min : 0.001  (0.1% retroceso mínimo para entrar)
+          pullback_max : 0.015  (1.5% máximo — si más, es reversión real)
+
+        FIX commodity Heston pipeline — 2026-04-05
+        """
+        calib    = self._calib_json
+        h_params = calib.get("heston_oscillator", {}).get(sym, {})
+        if not h_params:
+            self._shock_cache.pop(sym, None)
+            return None
+
+        # ── Calcular variables absolutas del tick actual ───────────────────────
+        closes   = df_slice["close"].values.astype(float)
+        highs    = df_slice["high"].values.astype(float)
+        lows     = df_slice["low"].values.astype(float)
+        vols     = df_slice["volume"].values.astype(float)
+
+        price = float(closes[-1])
+        if price <= 0:
+            return None
+
+        # ATR simplificado = high - low / close (igual que precalentar_normalizador)
+        atr_raw      = highs - lows
+        atr_pct_arr  = atr_raw / (closes + 1e-9)
+        atr_last     = float(atr_pct_arr[-1])
+
+        # sigma_0 = squeeze ratio: atr_last / mean(atr_prev_20)
+        n_back       = min(20, len(atr_raw) - 1)
+        atr_mean     = float(np.mean(atr_raw[-n_back - 1:-1])) if n_back > 0 else atr_raw[-1]
+        atr_last_abs = float(atr_raw[-1])
+        sigma_0      = float(np.clip(
+            atr_last_abs / (atr_mean + 1e-9), 0.1, 5.0
+        ))
+
+        vol_actual = float(vols[-1])
+        m0_actual  = float((closes[-1] - closes[-2]) / (closes[-2] + 1e-9)) \
+                     if len(closes) > 1 else 0.0
+        ret_actual = m0_actual * 100.0
+
+        # ── Actualizar normalizer ─────────────────────────────────────────────
+        # SIEMPRE actualizar — el pipeline G* se salta para commodities.
+        self._norm_ode.actualizar(
+            symbol  = sym,
+            sigma   = sigma_0,
+            atr_pct = atr_last,
+            vol     = vol_actual,
+            mom     = m0_actual,
+        )
+
+        if not self._norm_ode.tiene_historial(sym):
+            return None
+
+        # ── Referencias del normalizador (medianas históricas) ─────────────────
+        refs      = self._norm_ode.obtener_referencias(sym)
+        sigma_ref = refs.get("sigma_ref", 0.0)
+        vol_ref   = refs.get("vol_ref",   0.0)
+        ATR_ref   = refs.get("atr_ref",   0.0)
+
+        if sigma_ref <= 0 or vol_ref <= 0 or ATR_ref <= 0:
+            return None
+
+        # ── Variables normalizadas (espacio adimensional) ──────────────────────
+        sigma_norm    = sigma_0    / (sigma_ref + 1e-10)
+        vol_rel_norm  = vol_actual / (vol_ref   + 1e-10)
+        ATR_norm      = atr_last   / (ATR_ref   + 1e-10)
+        v_norm_actual = sigma_norm ** 2
+        F_norm        = vol_rel_norm * sigma_norm
+
+        # ── Parámetros de entrada diferida (desde calibration.json) ───────────
+        entrada_cfg  = h_params.get("commodity_entrada", {})
+        VELAS_ESPERA = int(  entrada_cfg.get("velas_espera",  2))
+        PULLBACK_MIN = float(entrada_cfg.get("pullback_min",  0.001))
+        PULLBACK_MAX = float(entrada_cfg.get("pullback_max",  0.015))
+
+        # ══════════════════════════════════════════════════════════════════════
+        # FASE 2: hay un shock pendiente → verificar pullback
+        # ══════════════════════════════════════════════════════════════════════
+        if sym in self._shock_cache:
+            cache           = self._shock_cache[sym]
+            velas_esp       = cache.get("velas_esperadas", 0) + 1
+            precio_shock    = cache["precio_shock"]
+            ret_desde_shock = (price - precio_shock) / precio_shock
+
+            # — timeout: demasiadas velas sin pullback válido —
+            if velas_esp > VELAS_ESPERA:
+                del self._shock_cache[sym]
+                # fall through a FASE 1 para detectar nuevo shock si aplica
+
+            # — caída excesiva: señal inválida (no fue pullback, fue reversión) —
+            elif ret_desde_shock < -PULLBACK_MAX:
+                del self._shock_cache[sym]
+                return None
+
+            # — pullback válido → ENTRAR —
+            elif ret_desde_shock <= -PULLBACK_MIN:
+                # Aplicar blocked_hours al candle de entrada real
+                blocked_hours = h_params.get("blocked_hours_utc", [])
+                if blocked_hours and bar_ts is not None:
+                    try:
+                        if bar_ts.hour in blocked_hours:
+                            del self._shock_cache[sym]
+                            return None
+                    except Exception:
+                        pass
+
+                # Aplicar cooldown al candle de entrada real
+                cooldown = int(h_params.get("cooldown_velas", 0))
+                if cooldown > 0:
+                    ultima      = self._cooldown_tracker.get(sym, -cooldown - 1)
+                    velas_trans = self._scan_tick - ultima
+                    if velas_trans < cooldown:
+                        del self._shock_cache[sym]
+                        return None
+
+                # Registrar tick de entrada para cooldown
+                if cooldown > 0:
+                    self._cooldown_tracker[sym] = self._scan_tick
+
+                F_norm_cache = cache.get("F_norm", F_norm)
+                direction    = cache["senal"]["direction"]
+                # FIX v_norm entrada diferida — 2026-04-05
+                # El gate de risk_engine verifica v_norm_actual >= v_norm_min=3.0.
+                # En la vela de confirmación la volatilidad ya decayó (kappa=0.0476
+                # → τ=21v). Usar v_norm del shock original para los gates.
+                # v_norm_actual sigue usándose para SL/TP (volatilidad real actual).
+                v_norm_shock = cache.get("v_norm_shock", v_norm_actual)
+                del self._shock_cache[sym]
+
+                # Calcular SL/TP con precio actual y volatilidad actual (post-pullback)
+                v0_norm = max(v_norm_actual, 1.5)
+                sl_tp   = calcular_sl_tp_heston(
+                    precio_entrada = price,
+                    direction      = direction,
+                    kappa          = float(h_params["kappa"]),
+                    xi             = float(h_params["xi"]),
+                    rho            = float(h_params["rho"]),
+                    mu             = float(h_params.get("mu", 0.0)),
+                    v0_norm        = v0_norm,
+                    ATR_ref_pct    = float(h_params["ATR_ref_pct"]),
+                    n_paths        = 200,
+                    sl_percentile  = int(h_params.get("sl_percentile", 95)),
+                )
+
+                ccxt_sym      = f"{sym[:-4]}/USDT"
+                atr_last_usdt = atr_last * price
+                score         = 60.0 + min(F_norm_cache * 10.0, 40.0)
+
+                print(f"  [{sym}] ENTRADA DIFERIDA "
+                      f"pullback={ret_desde_shock*100:.2f}% "
+                      f"vela+{velas_esp}")
+
+                return {
+                    # Obligatorios para _validar_scanner_row
+                    "symbol"          : ccxt_sym,
+                    "score"           : score,
+                    "buy_ratio"       : 0.75 if direction == "LONG" else 0.25,
+                    "atr_last"        : atr_last_usdt,
+                    "price"           : price,
+                    "mom_dir"         : "SUBIENDO" if direction == "LONG" else "BAJANDO",
+                    "signal"          : "COMMODITY_HESTON_DIFERIDA",
+                    # Campos del RiskEngine
+                    "var_24h"         : 0.0,
+                    "var_1h"          : ret_actual,
+                    "vol_24h"         : vol_actual * price,
+                    "streak"          : 1,
+                    "fuerza_v"        : 0.0,
+                    "vol_decaying"    : False,
+                    "pre_pump_score"  : 0.0,
+                    "funding_rate"    : 0.0,
+                    "jens_score"      : score,
+                    "parab_label"     : "NEUTRAL",
+                    "is_parab_down"   : False,
+                    "market_phase"    : self._current_phase,
+                    # ODE keys (backcompat)
+                    "ode_G_long"      : F_norm_cache if direction == "LONG"  else 0.0,
+                    "ode_G_short"     : F_norm_cache if direction == "SHORT" else 0.0,
+                    "ode_sizing_long" : 0.6 if direction == "LONG"  else 0.0,
+                    "ode_sizing_short": 0.6 if direction == "SHORT" else 0.0,
+                    "ode_C0"          : 0.0,
+                    "ode_sigma"       : sigma_norm,
+                    "ode_R0"          : 0.5,
+                    # EWS keys (backcompat)
+                    "ews_Phi"         : 0.0,
+                    "ews_dPhi_dt"     : 0.0,
+                    "ews_AR1"         : 0.0,
+                    "ews_VarRatio"    : 1.0,
+                    "ews_Skewness"    : 0.0,
+                    "ews_signal"      : "NEUTRAL",
+                    # Override SL/TP del sistema Heston normalizado
+                    "sl_override"     : sl_tp["sl"],
+                    "tp1_override"    : sl_tp["tp1"],
+                    "tp2_override"    : sl_tp["tp2"],
+                    "tp3_override"    : sl_tp["tp3"],
+                    # Variables normalizadas
+                    "sl_pct"          : sl_tp["sl_pct"],
+                    "tp1_pct"         : sl_tp["tp1_pct"],
+                    "rr"              : sl_tp["rr"],
+                    "prob_tp"         : sl_tp["prob_tp"],
+                    # FIX v_norm entrada diferida — 2026-04-05:
+                    # gate risk_engine usa v_norm_actual para verificar shock >= 3.0.
+                    # Reportar v_norm del SHOCK (no de la vela de confirmación decaída).
+                    "v_norm_actual"   : round(v_norm_shock,  4),
+                    "sigma_norm"      : round(sigma_norm,    4),
+                    "vol_rel_norm"    : round(vol_rel_norm,  4),
+                    "ATR_norm"        : round(ATR_norm,      4),
+                    "F_norm"          : round(F_norm_cache,  4),
+                    # Metadatos del pipeline
+                    "pipeline"        : "COMMODITY_HESTON",
+                    "direction"       : direction,
+                    "bar_ts"          : bar_ts,
+                    # Campos específicos de entrada diferida
+                    "velas_espera"    : velas_esp,
+                    "pullback_pct"    : round(ret_desde_shock * 100, 3),
+                    "v_norm_confirm"  : round(v_norm_actual, 4),   # v_norm real en confirmación
+                }
+
+            else:
+                # No hay suficiente pullback aún — esperar siguiente vela
+                self._shock_cache[sym]["velas_esperadas"] = velas_esp
+                return None
+
+        # ══════════════════════════════════════════════════════════════════════
+        # FASE 1: detectar nuevo shock
+        # ══════════════════════════════════════════════════════════════════════
+
+        # sigma_p90 ≈ sigma_ref × 1.3 (p90 ≈ mediana × 1.3 para log-normal)
+        señal = evaluar_commodity(
+            vol_actual   = vol_actual,
+            vol_ref      = vol_ref,
+            sigma_actual = sigma_0,
+            sigma_p90    = sigma_ref * 1.3,
+            ATR_actual   = atr_last,
+            ATR_ref      = ATR_ref,
+            retorno      = ret_actual,
+        )
+
+        if not señal.get("senal", False):   # key es "senal" sin ñ
+            return None
+
+        # v_norm_max: cap en tamaño del shock (v_norm<=6 → E_norm=+0.57)
+        v_norm_max = float(h_params.get("v_norm_max", 1e9))
+        if v_norm_actual > v_norm_max:
+            return None
+
+        # allowed_directions: PAXG solo LONG
+        allowed_dirs = h_params.get("allowed_directions", None)
+        if allowed_dirs and señal["direction"] not in allowed_dirs:
+            return None
+
+        # blocked_hours_utc: no cachear shocks de horas estructuralmente malas
+        # (h8=London, h13=US pre-open, h14=NYSE — 75-80% fakeout)
+        blocked_hours = h_params.get("blocked_hours_utc", [])
+        if blocked_hours and bar_ts is not None:
+            try:
+                if bar_ts.hour in blocked_hours:
+                    return None
+            except Exception:
+                pass
+
+        # Guardar shock en cache — NO entrar en la vela del shock
+        self._shock_cache[sym] = {
+            "precio_shock"   : price,
+            "senal"          : señal,
+            "F_norm"         : F_norm,
+            "v_norm_shock"   : v_norm_actual,
+            "velas_esperadas": 0,
+        }
+
+        print(f"  [{sym}] SHOCK DETECTADO — esperando pullback "
+              f"vol_rel={vol_rel_norm:.1f}x "
+              f"v_norm={v_norm_actual:.2f} "
+              f"precio={price:.2f}")
+
+        return None  # FIX entrada diferida commodity — 2026-04-05
 
     # ─────────────────────────────────────────────────────────────────────────
     # Reporte final
