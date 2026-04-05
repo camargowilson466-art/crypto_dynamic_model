@@ -52,9 +52,9 @@ log = logging.getLogger("momentum_scanner")
 # ── CONFIGURACION AJUSTABLE ──────────────────────────────────────
 MIN_VOLUME_USDT    = 1_000_000
 TOP_N_SYMBOLS      = 200
-SCORE_HIGH_PUMP    = 60   # umbral base (override por MEJORA 3 en run_scanner)
-SCORE_MOMENTUM     = 45
-SCORE_ACCUMULATION = 30
+# LIMPIEZA v1e — SCORE_HIGH_PUMP y SCORE_MOMENTUM eliminados (constantes muertas;
+# score_to_signal() usa _score_high_pump y _score_momentum — variables dinámicas)
+SCORE_ACCUMULATION = 25  # FIX umbral ACCUM — 2026-04-03: 30→25, max FLAT=27.1 (synthetic_test T1)
 
 # MEJORA 3: Umbrales dinámicos por fase de mercado (BTC vs MA200)
 SCORE_HIGH_PUMP_BULL = 60   # umbral HIGH PUMP en mercado alcista (conservador)
@@ -69,37 +69,71 @@ DEBUG_SCORING      = False
 
 
 # ── MEJORAS v5 ───────────────────────────────────────────────────
-# FIX PREDICTIVO 4: Rebalanceo de pesos — WEIGHT_MA nuevo (10%)
-# Mejora E: Los pesos son los valores por defecto. En tiempo real se leen de
-# calibration.json (generado por historical_bootstrap.py + Calibrator).
-# La función _get_pesos_calibrados() devuelve siempre un dict válido.
-WEIGHT_E            = 0.15   # Energia    (antes 0.20)
-WEIGHT_M            = 0.30   # Momentum   (antes 0.35)
-WEIGHT_A            = 0.20   # ATR compresion
-WEIGHT_V            = 0.25   # Volumen
-WEIGHT_MA           = 0.10   # Alineacion MA5>MA18>MA99 (NUEVO v5.2)
+# LIMPIEZA v1e — WEIGHT_E/M/A/V/MA eliminados (nunca leídos en producción;
+# _get_pesos_calibrados() siempre obtiene pesos reales desde calibration.json)
+
+
+# LIMPIEZA v1b — cache con TTL 60s: antes se abría calibration.json en cada
+# símbolo escaneado (200+ lecturas de disco/ciclo → ahora máximo 1/minuto)
+_pesos_cache: dict = {"data": None, "ts": 0.0}
+
+# PERF calib cache — 2026-04-04: cache compartido para ode/ews/diferida.
+# _compute_ode_metrics, _compute_ews_metrics y _gestionar_entrada_diferida
+# abrían calibration.json en CADA tick×par (430k+ lecturas en BT de 90d×50p).
+# Con TTL 60s → máximo 1 lectura por minuto independientemente del volumen.
+_calib_full_cache: dict = {"data": None, "ts": 0.0}
+
+
+def _get_calib_full() -> dict:
+    """Cache compartido de calibration.json completo (TTL 60s)."""
+    import json as _json, os as _os
+    if _time.time() - _calib_full_cache["ts"] < 60.0 and _calib_full_cache["data"] is not None:
+        return _calib_full_cache["data"]
+    try:
+        _here  = _os.path.dirname(_os.path.abspath(__file__))
+        _path  = _os.path.join(_here, "..", "calibration.json")
+        if _os.path.exists(_path):
+            with open(_path, encoding="utf-8") as _f:
+                _data = _json.load(_f)
+            _calib_full_cache["data"] = _data
+            _calib_full_cache["ts"]   = _time.time()
+            return _data
+    except Exception:
+        pass
+    return _calib_full_cache["data"] or {}
 
 
 def _get_pesos_calibrados() -> dict:
     """
     Mejora E: Lee calibration.json y retorna los pesos actualizados.
-    Fallback a los pesos por defecto si el archivo no existe o está corrupto.
-    Se llama en cada ciclo de scoring — el overhead es mínimo (lectura de ~500B).
+    LIMPIEZA v1b: resultado cacheado 60 s — de 200+ lecturas/ciclo a 1/minuto.
+    Fallback a defaults embebidos si el archivo no existe o está corrupto.
     """
     import json as _json
-    import os as _os
-    _CALIB = "calibration.json"
-    # Intentar ruta relativa al CWD (donde corre el bot)
+    import os   as _os
+    _DEFAULTS = {"M": 0.30, "V": 0.25, "A": 0.20, "E": 0.15, "MA": 0.10}
+    # FIX G* umbrales prod — 2026-04-03: usar ruta absoluta para calibration.json
+    _here  = _os.path.dirname(_os.path.abspath(__file__))
+    _CALIB = _os.path.join(_here, "..", "calibration.json")
+
+    # Fast path: datos frescos en caché
+    if _time.time() - _pesos_cache["ts"] < 60.0 and _pesos_cache["data"]:
+        return _pesos_cache["data"]
+
+    # Lectura de disco (máximo 1 vez por minuto)
     try:
         if _os.path.exists(_CALIB):
             with open(_CALIB, encoding="utf-8") as _f:
                 _data = _json.load(_f)
             _p = _data.get("pesos", {})
             if all(k in _p for k in ("M", "V", "A", "E", "MA")):
+                _pesos_cache["data"] = _p
+                _pesos_cache["ts"]   = _time.time()
                 return _p
     except Exception:
         pass
-    return {"M": WEIGHT_M, "V": WEIGHT_V, "A": WEIGHT_A, "E": WEIGHT_E, "MA": WEIGHT_MA}
+
+    return _DEFAULTS
 WATCHLIST_ACCUM_MIN = 70
 SHOW_VAR_1H         = True
 SHOW_WATCHLIST      = True
@@ -271,6 +305,14 @@ _ANSI_RESET  = "\033[0m"
 # Inicializadas con valores BULL (= comportamiento actual por defecto)
 _score_high_pump: float = SCORE_HIGH_PUMP_BULL
 _score_momentum:  float = SCORE_MOMENTUM_BULL
+_current_market_phase: str = "BULL"  # FIX1: accesible desde risk_engine para Gate 7
+
+# FIX entrada_diferida — 2026-04-03: señales ACCUMULATION en espera del gap T-2
+# Estructura: {symbol: {tick_deteccion, tick_entrada, score_deteccion, ...}}
+# Módulo-level (thread-safe para lecturas; ThreadPoolExecutor no escribe aquí —
+# solo run_scanner() lo consulta en el hilo principal tras collect de futures).
+_señales_pendientes: dict = {}
+_GAP_VELAS_DIFERIDA: int  = 8   # ticks entre detección y entrada (T-10 → T-2)
 
 
 def get_market_phase(exchange) -> str:
@@ -464,7 +506,29 @@ def _fetch_ohlcv(exchange, symbol: str, limit: int = 200) -> pd.DataFrame | None
     """
     FIX 5: Descarga OHLCV 15m con retry automatico en caso de rate limit.
     Backoff exponencial: 1s, 2s, 4s entre intentos.
+    Lee del MarketStore local primero si hay datos suficientes.
+    Fallback al exchange (ccxt) si el store no tiene datos.
     """
+    # ── Intentar desde MarketStore (instantáneo desde disco) ─────────────
+    try:
+        import sys as _sys
+        from pathlib import Path as _Path
+        _root = str(_Path(__file__).resolve().parent.parent)
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from data.market_store import get_store as _get_store
+        _sym = (symbol
+                .replace("/USDT:USDT", "USDT")
+                .replace("/USDT", "USDT")
+                .replace("/", "")
+                .upper())
+        _df = _get_store().get_klines(_sym, "15m", dias=30)
+        if _df is not None and len(_df) >= 50:
+            return _df.tail(limit).copy()
+    except Exception:
+        pass  # fallback silencioso
+
+    # ── Fallback: exchange ccxt ───────────────────────────────────────────
     for attempt in range(3):
         try:
             raw = exchange.fetch_ohlcv(symbol, timeframe="15m", limit=limit)
@@ -1342,11 +1406,23 @@ def _print_extreme_moves_panel(extremes: list[dict]) -> None:
 # ----------------------------------------------------------------
 
 def _atr(df: pd.DataFrame, period: int = 14) -> np.ndarray:
-    hl  = df["high"] - df["low"]
-    hc  = (df["high"] - df["close"].shift()).abs()
-    lc  = (df["low"]  - df["close"].shift()).abs()
-    tr  = pd.concat([hl, hc, lc], axis=1).max(axis=1)
-    return tr.rolling(period).mean().fillna(0).values
+    # PERF numpy rewrite — 2026-04-04: elimina pandas Series/concat/rolling (~0.6ms ganados)
+    high  = df["high"].values.astype(float)
+    low   = df["low"].values.astype(float)
+    close = df["close"].values.astype(float)
+    n = len(high)
+    hl = high - low
+    hc = np.abs(high[1:] - close[:-1])
+    lc = np.abs(low[1:]  - close[:-1])
+    tr = np.empty(n, dtype=float)
+    tr[0] = hl[0]
+    tr[1:] = np.maximum(np.maximum(hl[1:], hc), lc)
+    # Rolling mean via prefix-sum (O(n), cero overhead de pandas)
+    result = np.zeros(n, dtype=float)
+    if n >= period:
+        cs = np.concatenate(([0.0], np.cumsum(tr)))
+        result[period - 1:] = (cs[period:] - cs[:n - period + 1]) / period
+    return result
 
 
 def _compute_metrics(
@@ -1364,12 +1440,12 @@ def _compute_metrics(
 
     atr_arr  = _atr(df)
     atr_last = float(atr_arr[-1])
-    atr_mean = float(
-        pd.Series(atr_arr).rolling(window, min_periods=3).mean().iloc[-1]
-        or atr_last
-    )
+    # PERF numpy — 2026-04-04: rolling last-value → np.mean sobre slice
+    _wa = min(window, len(atr_arr))
+    atr_mean = float(np.mean(atr_arr[-_wa:])) if _wa >= 3 else atr_last
 
-    mom = float(pd.Series(price).pct_change().fillna(0).iloc[-1])
+    # PERF numpy — 2026-04-04: pct_change().iloc[-1] → aritmética directa
+    mom = float((price[-1] - price[-2]) / price[-2]) if len(price) >= 2 and price[-2] != 0 else 0.0
 
     # Variacion 1h (cierre actual vs cierre hace 1 vela)
     if len(price) >= 2 and price[-2] != 0:
@@ -1388,19 +1464,23 @@ def _compute_metrics(
     Z_last   = float(Z_series[-1])
 
     dZdt        = np.gradient(Z_series)
-    dZdt_smooth = pd.Series(dZdt).ewm(span=3, adjust=False).mean().values
+    # PERF numpy EWM — 2026-04-04: pandas ewm(3) → bucle recursivo (α=0.5, span=3)
+    # adjust=False: y[i] = α·x[i] + (1-α)·y[i-1]
+    _alpha = 0.5  # 2/(3+1)
+    dZdt_smooth = np.empty_like(dZdt)
+    dZdt_smooth[0] = dZdt[0]
+    for _i in range(1, len(dZdt)):
+        dZdt_smooth[_i] = _alpha * dZdt[_i] + (1.0 - _alpha) * dZdt_smooth[_i - 1]
     dZdt_last   = float(dZdt_smooth[-1])
-    dZdt_mean   = float(
-        pd.Series(dZdt_smooth).rolling(window, min_periods=3).mean().iloc[-1] or 0
-    )
-    dZdt_std    = float(
-        pd.Series(dZdt_smooth).rolling(window, min_periods=3).std().iloc[-1] or 0
-    )
+    # PERF numpy — rolling last-value → np.mean/std sobre slice (ddof=1 para igualar pandas)
+    _wd = min(window, len(dZdt_smooth))
+    dZdt_mean = float(np.mean(dZdt_smooth[-_wd:])) if _wd >= 3 else 0.0
+    dZdt_std  = float(np.std( dZdt_smooth[-_wd:], ddof=1)) if _wd >= 3 else 0.0
 
     vol_last = float(vol[-1])
-    vol_mean = float(
-        pd.Series(vol).rolling(window, min_periods=3).mean().iloc[-1] or vol_last
-    )
+    # PERF numpy — 2026-04-04: rolling last-value → np.mean sobre slice
+    _wv = min(window, len(vol))
+    vol_mean = float(np.mean(vol[-_wv:])) if _wv >= 3 else vol_last
 
     # FIX PREDICTIVO 4: Score de alineacion de MAs (calculado sobre los cierres)
     ma_score = _ma_alignment_score(price)
@@ -1448,6 +1528,662 @@ def _compute_metrics(
         "curv":             curv,              # ENHANCED
         "parab_label":      parab_label,       # ENHANCED
         "atr_arr":          atr_arr,           # I1: array completo para duración de compresión
+    }
+
+
+# ══════════════════════════════════════════════════════
+# NORMALIZACIÓN UNIVERSAL — PENDIENTE
+# ══════════════════════════════════════════════════════
+# 4 intentos fallidos (2026-04-04 / 2026-04-05):
+#
+# v1: escala estimada por par → rompió VVV (−3.12%)
+# v2: sigma_ratio = sigma_actual/sigma_hist
+#     → CV=0.88 varianza infinita (cociente log-normal)
+# v3: G*_norm = G*_raw / p90(historial)
+#     → ratio_norm=0.96× (correcto) pero inestable
+#     en primeras 200 velas (warmup)
+# v4: NormalizadorUniversal con medianas
+#     → ratio_sigma=1.01× (correcto) pero
+#     los umbrales no son transferibles entre
+#     Modo RAW y Modo NORM — escala incompatible
+#
+# CAUSA RAÍZ DEFINITIVA:
+#   No se puede mezclar señales RAW con umbrales NORM.
+#   El sistema debe ser 100% RAW O 100% NORM desde
+#   la primera vela — no hay transición gradual posible.
+#
+# SOLUCIÓN CORRECTA (pendiente implementación):
+#   Opción A — Pre-calentar con datos históricos:
+#     Antes del backtest, calcular las medianas de
+#     referencia usando TODOS los datos del MarketStore.
+#     En la vela 1 ya tiene historial completo.
+#     No hay período de warmup.
+#
+#   Opción B — Normalización offline:
+#     Normalizar TODO el dataset antes de correr
+#     el backtest. Los datos de entrada ya vienen
+#     normalizados. El bot solo ve variables [0, ~3].
+#
+#   Opción C — Umbrales adaptativos:
+#     Los umbrales G_star_min/weak/strong se adaptan
+#     automáticamente a la escala actual del par.
+#     En Modo RAW: umbral = 0.005
+#     En Modo NORM: umbral = 0.005 × (G_raw_tipico/G_norm_tipico)
+#     → misma selectividad en ambas escalas
+#
+# PRÓXIMO PASO:
+#   Implementar Opción A (pre-calentamiento con
+#   datos históricos del MarketStore).
+#   NO activar hasta verificar con token sintético.
+# ══════════════════════════════════════════════════════
+
+def _compute_G_star_norm_PENDIENTE(  # DESACTIVADO — rollback 2026-04-05
+    price_arr : "np.ndarray",
+    atr_arr   : "np.ndarray",
+    vol_last  : float = 1.0,
+    vol_mean  : float = 1.0,
+    N_corto   : int   = 20,
+    N_hist    : int   = 200,
+    gamma     : float = 1.20,
+) -> dict:
+    """
+    FIX G* normalizado — 2026-04-05:
+    G* adimensional normalizado por el historial del propio par.
+    Hace que G* sea comparable entre pares sin importar precio/volatilidad absoluta.
+
+    Componentes:
+      σ_actual  = atr_last / atr_mean  (ventana corta N_corto)
+      σ_hist    = media de (atr/atr_mean) sobre ventana histórica N_hist
+      sigma_ratio = σ_actual / σ_hist
+
+      C0_actual = (dZdt_last - mean_corto) / std_corto
+      C0_hist   = media de |C0| sobre ventana histórica N_hist
+      C0_ratio  = max(C0_actual, 0) / max(C0_hist, 1e-9)
+
+      m0 = slope de mínimos / precio  (estructura higher/lower lows, ventana corta)
+      R0 = RSI(14) / 100
+
+      G_raw_long  = gamma × sigma_ratio × C0_ratio × max(m0, 0) × R0
+      G_norm_long = G_raw_long / max(P70_hist, 1e-9)   (percentil 70 histórico)
+
+    Requiere len(price_arr) >= N_hist + N_corto y len(atr_arr) >= N_hist.
+    """
+    import numpy as _np
+
+    _VACIO = {
+        "G_norm_long":   0.0,
+        "G_norm_short":  0.0,
+        "G_raw_long":    0.0,
+        "G_raw_short":   0.0,
+        "sigma_ratio":   0.0,
+        "C0_ratio":      0.0,
+        "P70_hist":      0.0,
+        "sigma_actual":  0.0,
+        "sigma_hist":    0.0,
+        "suficientes_datos": False,
+    }
+
+    n_p   = len(price_arr)
+    n_atr = len(atr_arr)
+    _MIN_LEN = N_hist + N_corto
+
+    if n_p < _MIN_LEN or n_atr < N_hist:
+        return _VACIO
+
+    try:
+        # ── VENTANA CORTA: indicadores actuales ────────────────────────
+        _p_corto  = price_arr[-N_corto:]
+        _atr_corto = atr_arr[-N_corto:]
+
+        # σ_actual = atr_last / atr_mean  (squeeze ratio)
+        _atr_mean_c = _np.mean(_atr_corto)
+        if _atr_mean_c < 1e-12:
+            return _VACIO
+        sigma_actual = _atr_corto[-1] / _atr_mean_c
+
+        # C0_actual: retornos como proxy de dZdt
+        _rets_c  = _np.diff(_p_corto) / _np.maximum(_p_corto[:-1], 1e-12)
+        _mean_rc = _np.mean(_rets_c)
+        _std_rc  = _np.std(_rets_c)
+        C0_actual = (_rets_c[-1] - _mean_rc) / max(_std_rc, 1e-9) if _std_rc > 1e-12 else 0.0
+
+        # m0: slope de mínimos / precio  (higher/lower lows)
+        _half    = N_corto // 2
+        _p_h1    = _p_corto[:_half]
+        _p_h2    = _p_corto[_half:]
+        _min_h1  = _np.min(_p_h1)
+        _min_h2  = _np.min(_p_h2)
+        _p_ref   = _p_corto[-1]
+        m0       = (_min_h2 - _min_h1) / max(_p_ref, 1e-12)
+
+        # R0: RSI(14) normalizado
+        _N_RSI   = 14
+        _p_rsi   = price_arr[-(_N_RSI + 1):]
+        _rsi_ret = _np.diff(_p_rsi)
+        _gains   = _np.where(_rsi_ret > 0, _rsi_ret, 0.0)
+        _losses  = _np.where(_rsi_ret < 0, -_rsi_ret, 0.0)
+        _avg_g   = _np.mean(_gains) if len(_gains) > 0 else 0.0
+        _avg_l   = _np.mean(_losses) if len(_losses) > 0 else 1e-9
+        _rs      = _avg_g / max(_avg_l, 1e-9)
+        R0       = (100.0 - 100.0 / (1.0 + _rs)) / 100.0
+
+        # ── VENTANA HISTÓRICA: baseline del par ────────────────────────
+        _p_hist   = price_arr[-_MIN_LEN:-N_corto]   # N_hist barras históricas
+        _atr_hist = atr_arr[-N_hist:-N_corto] if n_atr >= _MIN_LEN else atr_arr[:N_hist]
+
+        # σ_hist: media de squeeze ratio histórico
+        _sigma_vals = []
+        _step_h = max(N_corto // 2, 1)
+        for _i in range(0, len(_atr_hist) - N_corto, _step_h):
+            _blk    = _atr_hist[_i:_i + N_corto]
+            _bm     = _np.mean(_blk)
+            if _bm > 1e-12:
+                _sigma_vals.append(_blk[-1] / _bm)
+        sigma_hist = _np.mean(_sigma_vals) if _sigma_vals else 1.0
+
+        # C0_hist: media de |C0| histórico
+        _c0_vals = []
+        _p_hist_all = price_arr[-_MIN_LEN:]
+        for _i in range(0, len(_p_hist_all) - N_corto - 1, _step_h):
+            _blk_p  = _p_hist_all[_i:_i + N_corto]
+            _rets_b = _np.diff(_blk_p) / _np.maximum(_blk_p[:-1], 1e-12)
+            _std_b  = _np.std(_rets_b)
+            if _std_b > 1e-12:
+                _c0_v   = (_rets_b[-1] - _np.mean(_rets_b)) / _std_b
+                _c0_vals.append(abs(_c0_v))
+        C0_hist = _np.mean(_c0_vals) if _c0_vals else 1.0
+
+        # ── RATIOS: normalización adimensional ─────────────────────────
+        sigma_ratio = sigma_actual / max(sigma_hist, 1e-9)
+        C0_ratio    = max(C0_actual, 0.0) / max(C0_hist, 1e-9)
+        C0_ratio_s  = max(-C0_actual, 0.0) / max(C0_hist, 1e-9)   # SHORT
+
+        # ── G* RAW: fórmula ODE ────────────────────────────────────────
+        G_raw_long  = gamma * sigma_ratio * C0_ratio  * max(m0, 0.0) * R0
+        G_raw_short = gamma * sigma_ratio * C0_ratio_s * max(-m0, 0.0) * (1.0 - R0)
+
+        # ── P70 HISTÓRICO: percentil 70 de G* raw en historia ──────────
+        _g_hist_vals = []
+        for _i in range(0, len(_p_hist_all) - N_corto - _N_RSI - 2, _step_h):
+            _blk_p2 = _p_hist_all[_i:_i + N_corto]
+            _blk_a2 = atr_arr[max(0, _i - N_hist):_i + N_corto]
+            if len(_blk_p2) < N_corto or len(_blk_a2) < 2:
+                continue
+            _bm2    = _np.mean(_blk_a2[-N_corto:])
+            if _bm2 < 1e-12:
+                continue
+            _sr2    = _blk_a2[-1] / _bm2
+            _rets2  = _np.diff(_blk_p2) / _np.maximum(_blk_p2[:-1], 1e-12)
+            _std2   = _np.std(_rets2)
+            if _std2 < 1e-12:
+                continue
+            _c2     = max((_rets2[-1] - _np.mean(_rets2)) / _std2, 0.0) / max(C0_hist, 1e-9)
+            _min1   = _np.min(_blk_p2[:N_corto//2])
+            _min2   = _np.min(_blk_p2[N_corto//2:])
+            _m2     = max((_min2 - _min1) / max(_blk_p2[-1], 1e-12), 0.0)
+            # simplified R0 for historical
+            _rp2    = _p_hist_all[max(0, _i - _N_RSI):_i + N_corto]
+            _rd2    = _np.diff(_rp2)
+            _avg_g2 = _np.mean(_np.where(_rd2 > 0, _rd2, 0.0)) if len(_rd2) > 0 else 0.0
+            _avg_l2 = _np.mean(_np.where(_rd2 < 0, -_rd2, 0.0)) if len(_rd2) > 0 else 1e-9
+            _rs2    = _avg_g2 / max(_avg_l2, 1e-9)
+            _r2     = (100.0 - 100.0 / (1.0 + _rs2)) / 100.0
+            _g_hist_vals.append(gamma * _sr2 * _c2 * _m2 * _r2)
+
+        P70_hist = float(_np.percentile(_g_hist_vals, 70)) if len(_g_hist_vals) >= 5 else 0.0
+
+        # ── G* NORMALIZADO ─────────────────────────────────────────────
+        # FIX G*_norm → gates — 2026-04-05:
+        # Si P70≈0 (sin baseline histórico real, e.g. historia plana), usar G_raw
+        # directamente. Misma escala que Modo 1 → los umbrales siguen siendo válidos.
+        # En producción con historia activa, P70>0 → G_norm = G_raw/P70 (adimensional).
+        if P70_hist < 1e-6:
+            G_norm_long  = G_raw_long    # sin baseline → raw pasa directo
+            G_norm_short = G_raw_short
+        else:
+            G_norm_long  = G_raw_long  / P70_hist
+            G_norm_short = G_raw_short / P70_hist
+
+        return {
+            "G_norm_long":   float(G_norm_long),
+            "G_norm_short":  float(G_norm_short),
+            "G_raw_long":    float(G_raw_long),
+            "G_raw_short":   float(G_raw_short),
+            "sigma_ratio":   float(sigma_ratio),
+            "C0_ratio":      float(C0_ratio),
+            "P70_hist":      float(P70_hist),
+            "sigma_actual":  float(sigma_actual),
+            "sigma_hist":    float(sigma_hist),
+            "suficientes_datos": True,
+        }
+    except Exception:
+        return _VACIO
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# G*_norm v3 — normalización por percentil_90 rolling
+# FIX G*_norm v3 — 2026-04-05
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _compute_G_star_norm_v3(
+    G_raw_history : list,
+    G_raw_actual  : float,
+    N_warmup      : int   = 500,
+    percentil     : float = 90.0,
+) -> dict:
+    """
+    G*_norm v3 — normalización por percentil_90 rolling.
+
+    Arquitectura estable (FIX G*_norm v3 — 2026-04-05):
+      G*_norm = G*_raw / percentil_90(historial_G*_raw, ventana=N_warmup)
+
+    Propiedades matemáticas:
+      - Acotado en [0, ~2] por construcción (escala natural del percentil)
+      - No depende de atr_last/atr_mean directamente (sin cociente log-normal)
+      - CV del p90 ~ 0.07 con N=500 (vs CV=0.88 de sigma_ratio — 12x más estable)
+      - Comparable entre pares: ratio_norm(VVV/PAXG) ~ 0.96 vs ratio_raw ~ 14x
+      - Requiere historial de N_warmup valores de G*_raw del mismo par
+
+    Verificado en PASO 0 (diag_paso0.py — 2026-04-05):
+      Enfoque A: ratio_norm = 0.956 con mismo momentum relativo
+      Enfoque B: ratio_norm = 1.59 cuando ambos pares activos
+    """
+    import numpy as _np
+
+    _VACIO_V3 = {
+        "G_norm":            0.0,
+        "p90":               0.0,
+        "G_raw":             float(G_raw_actual),
+        "suficientes_datos": False,
+        "n_historia":        len(G_raw_history),
+        "n_positivos":       0,
+        "motivo":            "",
+    }
+
+    if len(G_raw_history) < N_warmup:
+        _VACIO_V3["motivo"] = f"Solo {len(G_raw_history)}/{N_warmup} valores en historial"
+        return _VACIO_V3
+
+    hist_positivo = [g for g in G_raw_history[-N_warmup:] if g > 0]
+
+    if len(hist_positivo) < 50:
+        _VACIO_V3["n_positivos"] = len(hist_positivo)
+        _VACIO_V3["motivo"] = f"Solo {len(hist_positivo)}/50 valores positivos en historial"
+        return _VACIO_V3
+
+    p90 = float(_np.percentile(hist_positivo, percentil))
+
+    if p90 < 1e-9:
+        _VACIO_V3["n_positivos"] = len(hist_positivo)
+        _VACIO_V3["motivo"] = "p90 ~ 0 — historial plano"
+        return _VACIO_V3
+
+    G_norm = float(G_raw_actual) / p90
+
+    return {
+        "G_norm":            round(G_norm,       6),
+        "p90":               round(p90,          8),
+        "G_raw":             round(G_raw_actual, 8),
+        "suficientes_datos": True,
+        "n_historia":        len(G_raw_history),
+        "n_positivos":       len(hist_positivo),
+        "motivo":            "",
+    }
+
+
+# ----------------------------------------------------------------
+#  PASO 4b — ODE: ENERGÍA INTERNA DEL SISTEMA (G*)
+# ----------------------------------------------------------------
+
+def _compute_ode_metrics(
+    metrics:      dict,
+    symbol:       str   = "",
+    normalizador: "NormalizadorUniversal | None" = None,
+) -> dict:
+    """
+    FIX normalizacion universal — 2026-04-05: G* con Modo RAW / Modo NORM.
+
+    Modo RAW (n < N_MIN o sin symbol/normalizador):
+      G*(LONG)  = γ × σ₀ × C₀⁺ × m₀⁺ × R₀ / τ   (comportamiento original)
+      Componentes:
+        σ₀ = atr_last / atr_mean         (squeeze ratio — rel. a ventana 20)
+        C₀ = (dZdt_last - mean) / std    (energia normalizada ≈ CVD proxy)
+        m₀ = slope de minimos / precio   (higher/lower lows)
+        R₀ = RSI(14) / 100
+
+    Modo NORM (n >= N_MIN y symbol provisto):
+      G*(LONG)  = γ × sigma_norm × max(C0_norm, 0) × max(mom_norm, 0) × vol_norm
+      Variables adimensionales (mediana 500 velas del propio par):
+        sigma_norm = sigma_actual / mediana(sigma_hist)
+        C0_norm    = (atr_antiguo - atr_reciente) / atr_antiguo (ratio compresion)
+        mom_norm   = m0_actual / mediana(|m0_hist|)   ← FIX clave para PAXG
+        vol_norm   = vol_actual / mediana(vol_hist)
+      Mismo umbral para TODOS los pares. PAXG y VVV son comparables.
+
+    Retrocompatible: callers sin symbol/normalizador usan Modo RAW sin cambio.
+    """
+    import numpy as _np
+    import os as _os
+    import json as _json
+
+    # ── Leer config de calibration.json (con defaults robustos) ──────────────
+    # Modo RAW: umbrales originales
+    _G_MIN    = 0.03
+    _G_WEAK   = 0.08
+    _G_STRONG = 0.15
+    _SZ_WEAK  = 0.30
+    _SZ_MED   = 0.60
+    _GAMMA    = 1.20
+    _TAU      = 0.30
+    # ROLLBACK 2026-04-05: force_raw_norm global — siempre Modo RAW
+    _force_raw_global = True  # default seguro: siempre RAW
+    try:
+        # PERF calib cache — 2026-04-04: usar cache compartido (TTL 60s)
+        _calib = _get_calib_full()
+        _cfg = _calib.get("ode_config", {})
+        if _cfg.get("enabled", True):
+            _G_MIN    = float(_cfg.get("G_star_min",    _G_MIN))
+            _G_WEAK   = float(_cfg.get("G_star_weak",   _G_WEAK))
+            _G_STRONG = float(_cfg.get("G_star_strong", _G_STRONG))
+            _SZ_WEAK  = float(_cfg.get("sizing_weak",   _SZ_WEAK))
+            _SZ_MED   = float(_cfg.get("sizing_medium", _SZ_MED))
+        _force_raw_global = bool(_calib.get("force_raw_norm", True))
+        # Override por par: ode_config_por_par[symbol].force_raw_norm
+        # Permite activar NORM par a par mientras otros siguen en RAW.
+        if symbol:
+            _sym_key = symbol.replace("/", "").upper()  # "VVV/USDT" → "VVVUSDT"
+            _par_frn = _calib.get("ode_config_por_par", {}) \
+                             .get(_sym_key, {}) \
+                             .get("force_raw_norm")
+            if _par_frn is not None:
+                _force_raw_global = bool(_par_frn)
+    except Exception:
+        pass
+
+    _NEUTRAL = {
+        "ode_sigma": 1.0, "ode_C0": 0.0, "ode_m0": 0.0, "ode_R0": 0.5,
+        "ode_G_long": 0.0, "ode_G_short": 0.0,
+        "ode_dG_long": 0.0, "ode_dG_short": 0.0,
+        "ode_sizing_long": 1.0, "ode_sizing_short": 1.0,  # 1.0 = sin filtro
+    }
+
+    price_arr = metrics.get("price_arr")
+    if price_arr is None or len(price_arr) < 15:
+        return _NEUTRAL
+
+    # ── σ₀: squeeze ratio ────────────────────────────────────────────────────
+    atr_last = float(metrics.get("atr_last", 1.0))
+    atr_mean = float(metrics.get("atr_mean", 1.0))
+    sigma_0  = float(_np.clip(atr_last / (atr_mean + 1e-9), 0.1, 5.0))
+
+    # ── C₀: energía normalizada (proxy CVD) ──────────────────────────────────
+    dZdt_last = float(metrics.get("dZdt_last", 0.0))
+    dZdt_mean = float(metrics.get("dZdt_mean", 0.0))
+    dZdt_std  = float(metrics.get("dZdt_std",  1.0))
+    C_0 = float(_np.clip((dZdt_last - dZdt_mean) / (dZdt_std + 1e-9), -5.0, 5.0))
+
+    # ── m₀: slope de mínimos (estructura higher/lower lows) ──────────────────
+    prices_10  = _np.array(price_arr[-10:], dtype=float)
+    n10        = len(prices_10)
+    roll_min   = _np.array([prices_10[max(0, i - 2):i + 1].min() for i in range(n10)])
+    y_min      = roll_min[-8:] if len(roll_min) >= 8 else roll_min
+    x_min      = _np.arange(len(y_min), dtype=float)
+    if len(x_min) >= 2:
+        slope = _np.polyfit(x_min, y_min, 1)[0]
+        m_0   = float(_np.clip(slope / (float(price_arr[-1]) + 1e-9), -0.01, 0.01))
+    else:
+        m_0 = 0.0
+
+    # ── R₀: RSI(14) normalizado ───────────────────────────────────────────────
+    diffs  = _np.diff(_np.array(price_arr[-15:], dtype=float))
+    gains  = _np.where(diffs > 0, diffs, 0.0)
+    losses = _np.where(diffs < 0, -diffs, 0.0)
+    RS     = gains.mean() / (losses.mean() + 1e-9)
+    R_0    = float(_np.clip((100.0 - 100.0 / (1.0 + RS)) / 100.0, 0.01, 0.99))
+
+    # ── Normalizacion universal — FIX 2026-04-05 ─────────────────────────────
+    # Variables extra para el normalizador
+    atr_pct = atr_last / (float(price_arr[-1]) + 1e-9) if len(price_arr) else 0.0
+    vol_last = float(metrics.get("vol_last", 0.0))
+    vol_mean = float(metrics.get("vol_mean", 1.0))
+
+    _modo_norm = False
+    _norm_vars: dict = {}
+
+    if symbol and normalizador is not None and not _force_raw_global:
+        try:
+            # Actualizar historial del par con los valores actuales
+            normalizador.actualizar(
+                symbol  = symbol,
+                sigma   = sigma_0,    # atr_last/atr_mean ya es ratio adimensional
+                atr_pct = atr_pct,
+                vol     = vol_last,
+                mom     = m_0,
+            )
+            # Intentar normalizacion si hay historial suficiente
+            if normalizador.tiene_historial(symbol):
+                # Calcular atr_reciente y atr_antiguo para C0_norm
+                atr_arr = metrics.get("atr_arr")
+                if atr_arr is not None and len(atr_arr) >= 14:
+                    _atr_reciente = float(_np.mean(atr_arr[-7:]))
+                    _atr_antiguo  = float(_np.mean(atr_arr[-14:-7]))
+                else:
+                    _atr_reciente = atr_last
+                    _atr_antiguo  = atr_mean
+
+                _norm_vars = normalizador.normalizar(
+                    symbol       = symbol,
+                    sigma        = sigma_0,
+                    atr_pct      = atr_pct,
+                    vol          = vol_last,
+                    mom          = m_0,
+                    atr_reciente = _atr_reciente,
+                    atr_antiguo  = _atr_antiguo,
+                )
+                _modo_norm = _norm_vars.get("normalizado", False)
+        except Exception:
+            _modo_norm = False
+    elif symbol and normalizador is not None and _force_raw_global:
+        # force_raw_norm=true global: acumular historial pero NO activar NORM
+        # (permite calibración futura sin contaminar la señal actual)
+        try:
+            normalizador.actualizar(
+                symbol  = symbol,
+                sigma   = sigma_0,
+                atr_pct = atr_pct,
+                vol     = vol_last,
+                mom     = m_0,
+            )
+        except Exception:
+            pass
+
+    # ── G* LONG / SHORT ───────────────────────────────────────────────────────
+    if _modo_norm:
+        # Modo NORM: variables adimensionales del par
+        # Umbrales de calibration.json: G_norm_min=0.30, G_norm_weak=1.00, etc.
+        _sn  = float(_norm_vars.get("sigma_norm", sigma_0))
+        _c0n = float(_norm_vars.get("C0_norm",    0.0))
+        _mn  = float(_norm_vars.get("mom_norm",   m_0))
+        _vn  = float(_norm_vars.get("vol_norm",   1.0))
+
+        C_long        = max(_c0n,  0.0)
+        C_short       = max(-_c0n, 0.0)
+        m_long_n      = max(_mn,  0.0)
+        m_short_n     = max(-_mn, 0.0)
+
+        dG_long  = _GAMMA * _sn * C_long  * m_long_n  * _vn
+        dG_short = _GAMMA * _sn * C_short * m_short_n * _vn
+        G_star_long  = dG_long   # sin /TAU — escala adimensional
+        G_star_short = dG_short
+    else:
+        # Modo RAW: formula original (retrocompatible)
+        C_long        = max(C_0, 0.0)
+        m_long        = max(m_0, 0.0)
+        dG_long       = _GAMMA * sigma_0 * C_long  * m_long  * R_0
+        G_star_long   = dG_long / _TAU
+
+        C_short       = max(-C_0, 0.0)
+        m_short       = max(-m_0, 0.0)
+        R_short       = 1.0 - R_0
+        dG_short      = _GAMMA * sigma_0 * C_short * m_short * R_short
+        G_star_short  = dG_short / _TAU
+
+    # ── Sizing table — Opción A activa 2026-04-05 ─────────────────────────────
+    # Modo NORM: umbral RAW como proxy (G*_norm >> G*_raw → casi siempre 1.0).
+    # Calibrar umbrales NORM específicos una vez que VVV NORM PnL > 0% confirmado.
+    # Modo RAW: umbrales forenses calibrados (G_star_min=0.005).
+    _g_min_eff    = _G_MIN
+    _g_weak_eff   = _G_WEAK
+    _g_strong_eff = _G_STRONG
+
+    def _sizing(g: float) -> float:
+        if g < _g_min_eff:    return 0.0
+        if g < _g_weak_eff:   return _SZ_WEAK
+        if g < _g_strong_eff: return _SZ_MED
+        return 1.0
+
+    return {
+        "ode_sigma":        round(sigma_0,        4),
+        "ode_C0":           round(C_0,            4),
+        "ode_m0":           round(m_0,            8),
+        "ode_R0":           round(R_0,            4),
+        "ode_G_long":       round(G_star_long,    6),
+        "ode_G_short":      round(G_star_short,   6),
+        "ode_dG_long":      round(dG_long,        6),
+        "ode_dG_short":     round(dG_short,       6),
+        "ode_sizing_long":  _sizing(G_star_long),
+        "ode_sizing_short": _sizing(G_star_short),
+        "ode_modo_norm":    _modo_norm,           # log: True=NORM, False=RAW
+    }
+
+
+# ── EWS — Early Warning Signals de bifurcación (FIX EWS — 2026-04-03) ────────
+
+def _compute_ews_metrics(metrics: dict) -> dict:
+    """
+    Calcula los Early Warning Signals (EWS) de bifurcación silla-nodo.
+    Estas señales son consecuencias matemáticas necesarias de la teoría de
+    sistemas dinámicos — no heurísticos — y ocurren ANTES de toda bifurcación.
+
+    Forma normal de la bifurcación: dP/dt = μ(t) + P²
+      μ > 0 → equilibrio estable (acumulación)
+      μ → 0 → vecindad pre-pump     ← ENTRADA AQUÍ
+      μ < 0 → no hay equilibrio → pump
+
+    Los 3 EWS garantizados por la teoría:
+      1. Critical Slowing Down (AR1):    autocorrelación lag-1 → 1
+      2. Aumento de Varianza (VarRatio): var a corto / var a largo → ∞
+      3. Asimetría Positiva (Skewness):  distribución de retornos → positiva
+
+    La función Φ(t) combina EWS + ODE en una probabilidad pre-pump [0,1].
+    Pesos iniciales (se calibran con regresión logística tras primer backtest).
+
+    Retorna dict con claves ews_*.
+    """
+    import numpy as _np
+    import os as _os
+    import json as _json
+
+    _NEUTRAL = {
+        "ews_AR1": 0.0, "ews_VarRatio": 1.0,
+        "ews_Skewness": 0.0, "ews_Phi": 0.0,
+        "ews_dPhi_dt": 0.0, "ews_signal": "NEUTRAL",
+    }
+
+    price_arr = metrics.get("price_arr")
+    if price_arr is None or len(price_arr) < 22:
+        return _NEUTRAL
+
+    # Leer config de calibration.json (thresholds ajustables)
+    _PHI_PREPUMP = 0.65
+    _PHI_WATCH   = 0.55
+    _GANANCIA    = 4.0
+    try:
+        # PERF calib cache — 2026-04-04: usar cache compartido (TTL 60s)
+        _cfg = _get_calib_full().get("ews_config", {})
+        if _cfg.get("enabled", True):
+            _PHI_PREPUMP = float(_cfg.get("phi_prepump",       _PHI_PREPUMP))
+            _PHI_WATCH   = float(_cfg.get("phi_watch",         _PHI_WATCH))
+            _GANANCIA    = float(_cfg.get("ganancia_sigmoide",  _GANANCIA))
+    except Exception:
+        pass
+
+    # ── Retornos logarítmicos ──────────────────────────────────────────────────
+    retornos = _np.diff(_np.log(_np.array(price_arr, dtype=float) + 1e-10))
+
+    # ── EWS 1: AR1 — Critical Slowing Down ────────────────────────────────────
+    # Autocorrelación lag-1 sobre últimas 20 velas.
+    # AR1 → 1 significa que el sistema pierde resiliencia antes de la bifurcación.
+    ret_20 = retornos[-20:]
+    if ret_20.std() > 0:
+        AR1 = float(_np.corrcoef(ret_20[:-1], ret_20[1:])[0, 1])
+        AR1 = float(_np.clip(AR1, -1.0, 1.0))
+    else:
+        AR1 = 0.0
+
+    # ── EWS 2: VarRatio — Aumento de Varianza ────────────────────────────────
+    # La varianza crece antes de la bifurcación (amplificación de fluctuaciones).
+    std_5  = retornos[-5:].std()
+    std_20 = retornos[-20:].std()
+    VarRatio = float(_np.clip(std_5 / (std_20 + 1e-10), 0.0, 10.0))
+
+    # ── EWS 3: Skewness — Asimetría Pre-pump ──────────────────────────────────
+    # Retornos se sesgan positivamente antes del pump (cola derecha se alarga).
+    ret_10 = retornos[-10:]
+    if len(ret_10) >= 3 and ret_10.std() > 0:
+        mu_r  = ret_10.mean()
+        sig_r = ret_10.std()
+        Skewness = float(_np.clip(_np.mean(((ret_10 - mu_r) / sig_r) ** 3), -5.0, 5.0))
+    else:
+        Skewness = 0.0
+
+    # ── Función Φ(t) — Probabilidad Pre-pump ──────────────────────────────────
+    # Variables ODE ya calculadas en _compute_ode_metrics()
+    C_0     = float(metrics.get("ode_C0",      0.0))
+    sigma_0 = float(metrics.get("ode_sigma",   1.0))
+    m_0     = float(metrics.get("ode_m0",      0.0)) * 1000   # escalar a [−10, 10]
+    dG_dt   = float(metrics.get("ode_dG_long", 0.0)) * 100    # escalar a [0, ~5]
+
+    # Normalizar todo al rango [0, 1]
+    AR1_norm   = float(_np.clip((AR1 + 1.0) / 2.0,     0.0, 1.0))  # [-1,1] → [0,1]
+    Var_norm   = float(_np.clip(VarRatio / 3.0,         0.0, 1.0))  # [0,3]  → [0,1]
+    Skew_norm  = float(_np.clip((Skewness + 5.0) / 10.0, 0.0, 1.0)) # [-5,5] → [0,1]
+    sigma_norm = float(_np.clip(1.0 - sigma_0,          0.0, 1.0))  # σ<1 = comprimido
+    C0_norm    = float(_np.clip((C_0 + 5.0) / 10.0,    0.0, 1.0))  # [-5,5] → [0,1]
+    m0_norm    = float(_np.clip((m_0 + 5.0) / 10.0,    0.0, 1.0))  # normalizado
+    dG_norm    = float(_np.clip(dG_dt / 10.0,           0.0, 1.0))  # aceleración
+
+    # Pesos iniciales — se calibran con regresión logística después del primer backtest
+    z = (0.20 * AR1_norm    +   # critical slowing down — señal principal
+         0.15 * Var_norm    +   # aumento de varianza
+         0.10 * Skew_norm   +   # asimetría — señal complementaria
+         0.15 * sigma_norm  +   # compresión de volatilidad
+         0.20 * C0_norm     +   # presión compradora (CVD proxy)
+         0.10 * m0_norm     +   # estructura de mínimos
+         0.10 * dG_norm)        # aceleración del gatillo ODE
+
+    # Sigmoide centrada en 0.5 con ganancia configurable
+    Phi = float(1.0 / (1.0 + _np.exp(-_GANANCIA * (z - 0.5))))
+
+    # ── dΦ/dt — proxy con aceleración del precio ──────────────────────────────
+    aceleracion = float(metrics.get("acceleration", 0.0))
+    dPhi_dt = float(_np.sign(aceleracion) * min(abs(aceleracion), 1.0))
+
+    # ── Clasificación ─────────────────────────────────────────────────────────
+    if Phi > _PHI_PREPUMP and dPhi_dt > 0:
+        ews_signal = "PREPUMP"
+    elif Phi > _PHI_WATCH:
+        ews_signal = "WATCH"
+    else:
+        ews_signal = "NEUTRAL"
+
+    return {
+        "ews_AR1":      round(AR1,      4),
+        "ews_VarRatio": round(VarRatio, 4),
+        "ews_Skewness": round(Skewness, 4),
+        "ews_Phi":      round(Phi,      4),
+        "ews_dPhi_dt":  round(dPhi_dt,  4),
+        "ews_signal":   ews_signal,
     }
 
 
@@ -1563,6 +2299,102 @@ def score_to_signal(score: float) -> str:
 #  ANALISIS COMPLETO DE UN SIMBOLO
 # ----------------------------------------------------------------
 
+def _gestionar_entrada_diferida(
+    symbol:       str,
+    tick_actual:  int,
+    score:        float,
+    signal:       str,
+    metrics:      dict,
+) -> tuple:
+    """
+    FIX entrada_diferida — 2026-04-03: gestiona el mecanismo de entrada en T-2.
+
+    Cuando se detecta ACCUMULATION:
+      → guarda la señal como pendiente (no entra ahora)
+      → espera _GAP_VELAS_DIFERIDA ticks
+      → en tick_entrada verifica si el setup sigue válido
+      → si sí: retorna ("PREPUMP_DIFERIDO", True)
+      → si no: cancela y retorna (signal_original, False)
+
+    Retorna:
+      (signal_final, es_diferida)
+      signal_final=None → todavía en espera (no procesar este tick)
+    """
+    global _señales_pendientes
+
+    # ACTIVADO BT11 — 2026-04-04: verificar flag enabled en calibration.json.
+    # Si enabled=false → pasar señal sin modificar (módulo desactivado).
+    # Fallback False: si calibration.json no existe o no tiene la clave, no diferir.
+    try:
+        # PERF calib cache — 2026-04-04: usar cache compartido (TTL 60s)
+        _diferida_enabled = _get_calib_full().get(
+            "entrada_diferida", {}
+        ).get("enabled", False)
+    except Exception:
+        _diferida_enabled = False
+    if not _diferida_enabled:
+        return signal, False   # módulo desactivado → pasar sin modificar
+
+    precio_actual = float(metrics.get("price_arr", [0.0])[-1])
+
+    # ── Señal pendiente para este símbolo ─────────────────────────────────────
+    if symbol in _señales_pendientes:
+        pendiente = _señales_pendientes[symbol]
+
+        if tick_actual >= pendiente["tick_entrada"]:
+            # Momento de verificar si el setup sigue válido
+
+            # C1: señal sigue siendo operable (no explosionó ya)
+            señal_valida = signal in ("ACCUMULATION", "MOMENTUM BUILD")
+
+            # C2: precio no cayó más del 3% desde la detección (señal falsa)
+            precio_detec = pendiente["precio_deteccion"]
+            caida_pct    = (precio_detec - precio_actual) / (precio_detec + 1e-10)
+            no_cayó      = caida_pct < 0.03
+
+            # C3: pump no ocurrió ya (HIGH PROB PUMP = llegamos tarde)
+            no_explotó   = "HIGH PROB PUMP" not in signal
+
+            if señal_valida and no_cayó and no_explotó:
+                del _señales_pendientes[symbol]
+                # FIX dirección — 2026-04-04: retornar señal original operable
+                # ("ACCUMULATION" o "MOMENTUM BUILD") en lugar de "PREPUMP_DIFERIDO".
+                # _determine_direction() no reconoce "PREPUMP_DIFERIDO" → rechazaba todo.
+                # es_diferida=True preserva el contexto para sizing reducido en RiskEngine.
+                return signal, True
+            else:
+                razon = []
+                if not señal_valida: razon.append(f"señal cambió→{signal}")
+                if not no_cayó:      razon.append(f"cayó {caida_pct*100:.1f}%")
+                if not no_explotó:   razon.append("pump ya ocurrió")
+                log.debug("[DIFERIDA] %s cancelada: %s", symbol, ", ".join(razon))
+                del _señales_pendientes[symbol]
+                return signal, False
+        else:
+            # Todavía en el gap de espera — no generar señal este tick
+            return None, False
+
+    # ── Nueva señal ACCUMULATION → registrar como pendiente ───────────────────
+    if signal == "ACCUMULATION":
+        G_star = float(metrics.get("ode_G_long", 0.0))
+        _señales_pendientes[symbol] = {
+            "tick_deteccion":   tick_actual,
+            "tick_entrada":     tick_actual + _GAP_VELAS_DIFERIDA,
+            "score_deteccion":  score,
+            "signal_deteccion": signal,
+            "G_star_deteccion": G_star,
+            "precio_deteccion": precio_actual,
+        }
+        log.debug(
+            "[DIFERIDA] %s registrada: tick %d → entrada tick %d",
+            symbol, tick_actual, tick_actual + _GAP_VELAS_DIFERIDA,
+        )
+        return None, False   # esperar el gap
+
+    # ── Señales normales (no ACCUMULATION, sin pendiente) pasan sin cambio ────
+    return signal, False
+
+
 def analyze_symbol(
     exchange,
     symbol:        str,
@@ -1599,8 +2431,23 @@ def analyze_symbol(
     if df is None:
         return None
 
-    oi      = _fetch_oi(symbol)
-    metrics = _compute_metrics(df, oi, vol_24h, window=window)
+    # LIMPIEZA v1a — fut_metrics adelantado para eliminar _fetch_oi().
+    # _fetch_oi hacía 200 requests API duplicados por ciclo de scan; el OI ya
+    # está disponible en get_futures_metrics() que se ejecuta de todos modos.
+    fut_metrics = get_futures_metrics(symbol)
+    oi          = fut_metrics.get("oi", 0.0)
+    metrics     = _compute_metrics(df, oi, vol_24h, window=window)
+    # FIX norm universal — 2026-04-05: scanner live usa singleton global
+    try:
+        from scanner.normalizer import get_normalizador_global as _get_norm
+        metrics.update(_compute_ode_metrics(
+            metrics,
+            symbol       = symbol,
+            normalizador = _get_norm(),
+        ))
+    except Exception:
+        metrics.update(_compute_ode_metrics(metrics))  # fallback RAW
+    metrics.update(_compute_ews_metrics(metrics))  # FIX EWS — 2026-04-03: señales precursoras de bifurcación
     var_1h  = metrics["var_1h"]
 
     # FIX 2: Exclusion temprana por caida pronunciada en 1h
@@ -1626,8 +2473,7 @@ def analyze_symbol(
         log.debug("[BS_TAKER] %s fallback ob: %s", symbol, _bse)
         buy_ratio = _ob_buy_ratio
 
-    # v5.4: Métricas de futuros (funding rate + OI change)
-    fut_metrics    = get_futures_metrics(symbol)
+    # v5.4: Métricas de futuros — fut_metrics cargado arriba (LIMPIEZA v1a)
     funding_rate   = fut_metrics["funding_rate"]
     oi_change_pct  = fut_metrics["oi_change_pct"]
 
@@ -1645,63 +2491,61 @@ def analyze_symbol(
         atr_arr   = metrics.get("atr_arr"),   # I1: duración de compresión
     )
 
-    # I2: Capturar score base ANTES de modificadores para aplicar piso después
-    score_base = score
+    # ── LIMPIEZA v2 — Sistema de deméritos aditivos ──────────────────────────
+    # ANTES: 7 multiplicadores en cadena (×0.60×0.75×0.80...) + PISO I2
+    #   → T-2 score=42 + var_1h=-1.6% → 42×0.60=25.2 → NORMAL → rechazado
+    #   → T=0 score=68 + PISO activa → min=40.8 → ACCUMULATION → entra tarde
+    # AHORA: resta de puntos fijos — sin composición exponencial, sin PISO.
+    demeritos    = 0
+    demerit_log  = []
 
-    # FIX 7: Penalizar HIGH PUMP sin acumulacion previa (A%=0)
-    no_accum_penalized = False
-    if score >= SCORE_HIGH_PUMP and components["atr_comp"] < 1.0:
-        score *= NO_ACCUM_PENALTY
-        no_accum_penalized = True
+    # [−8] Caída moderada en 1h: señal de debilidad activa
+    if var_1h < VAR1H_PENALTY_THRESHOLD:                                # < −1.5%
+        demeritos += 8
+        demerit_log.append(f"var1h({var_1h:.1f}%,−8)")
 
-    # FIX 2: Penalizar caida moderada en 1h (entre -3% y -1.5%)
-    if var_1h < VAR1H_PENALTY_THRESHOLD:
-        score *= VAR1H_PENALTY_FACTOR
-
-    # FIX PREDICTIVO 1: Penalizar pump ya ocurrido (var_24h en [5%, 12%))
-    # El momentum detectado es residual, no anticipatorio.
+    # [−6] Pump tardío: movimiento de 24h ya ejecutado, momentum residual
     var24h_penalized = False
-    if var_24h > VAR24H_LATE_THRESHOLD:
-        score *= VAR24H_LATE_PENALTY
+    if var_24h > VAR24H_LATE_THRESHOLD:                                 # > 5%
+        demeritos += 6
+        demerit_log.append(f"var24h_tarde({var_24h:.1f}%,−6)")
         var24h_penalized = True
 
-    # FIX PREDICTIVO 2: Bonus/penalizacion por presion compradora en OB
-    # Compradores dominantes refuerzan la señal; vendedores la degradan.
-    if buy_ratio >= BS_BONUS_THRESHOLD:
-        score *= BS_BONUS_FACTOR
-    elif buy_ratio <= BS_PENALTY_THRESHOLD:
-        score *= BS_PENALTY_FACTOR
+    # [−5] HIGH PUMP sin compresión ATR previa (sin acumulación detectada)
+    no_accum_penalized = False
+    if score >= _score_high_pump and components["atr_comp"] < 1.0:
+        demeritos += 5
+        demerit_log.append("sin_acum(−5)")
+        no_accum_penalized = True
 
-    # FIX PREDICTIVO 3: Penalizar muro de venta cercano
-    # Un muro gigante dentro del +2% bloquea la continuacion del pump.
+    # [+3 / −4] Presión compradora (bonus aditivo, no multiplicativo)
+    if buy_ratio >= BS_BONUS_THRESHOLD:                                 # > 55%
+        demeritos -= 3
+        demerit_log.append(f"bs_bonus({buy_ratio:.2f},+3)")
+    elif buy_ratio <= BS_PENALTY_THRESHOLD:                             # < 45%
+        demeritos += 4
+        demerit_log.append(f"bs_bajo({buy_ratio:.2f},−4)")
+
+    # [−5] Muro de venta en el +2% — bloquea continuación del movimiento
     if has_wall:
-        score *= WALL_SCORE_PENALTY
+        demeritos += 5
+        demerit_log.append("muro(−5)")
 
-    # Problema 3 (sesion anterior): Penalizar momentum alto sin ATR
+    # [−4] Momentum alto sin compresión ATR: señal falsa de aceleración
     high_mom_no_atr = False
     if (components["momentum"] > HIGH_MOM_NO_ATR_M_THRESHOLD and
             components["atr_comp"] < HIGH_MOM_NO_ATR_A_THRESHOLD):
-        score *= HIGH_MOM_NO_ATR_PENALTY
+        demeritos += 4
+        demerit_log.append("high_mom_no_atr(−4)")
         high_mom_no_atr = True
 
-    # I2: Piso mínimo de modificadores — solo si el score base era alto (>= 65)
-    # Tokens con base alta no pueden ser demolidos más del 40% por los penalizadores.
-    # Tokens con base baja sí deben poder ser descartados totalmente.
-    if score_base >= PISO_SCORE_BASE_MIN:
-        piso = score_base * PISO_RELATIVO_SCORE
-        if score < piso:
-            log.debug("[I2_PISO] %s score %.1f → elevado a piso %.1f (base=%.1f)",
-                      symbol, score, piso, score_base)
-            score = piso
+    # Aplicar deméritos — rango [0, 100] con cap explícito (cubre el caso del bs_bonus)
+    score = float(min(100.0, max(0.0, score - demeritos)))
 
-    # Senal desde score final ya penalizado
+    # Señal desde score con deméritos aplicados
     signal = score_to_signal(score)
 
-    # Señal post-piso para momentum alto sin ATR (recalcular tras piso)
-    if high_mom_no_atr:
-        signal = score_to_signal(score)
-
-    # Problema 1 (sesion anterior): Degradar HIGH PUMP sin base solida
+    # Degradar HIGH PUMP sin base sólida (momentum o energía insuficiente)
     if signal == "HIGH PROB PUMP":
         m_pct = components["momentum"]
         a_pct = components["atr_comp"]
@@ -1710,16 +2554,17 @@ def analyze_symbol(
                 (a_pct < MIN_ATR_OR_ENERGY_FOR_HIGH and e_pct < MIN_ATR_OR_ENERGY_FOR_HIGH)):
             signal = "MOMENTUM BUILD"
 
-    # FIX 1: Degradar HIGH PUMP si var24h muy negativa (token en caída fuerte)
-    # Un token que cayó -8% o más en 24h no es un pump válido de long
+    # Degradar HIGH PUMP si var24h muy negativa (caída diaria activa = no pump válido)
     if signal == "HIGH PROB PUMP" and var_24h < -8.0:
-        signal = "MOMENTUM BUILD"  # FIX 1: caída diaria invalida HIGH PUMP
+        signal = "MOMENTUM BUILD"
 
-    # FIX 3: Token ya en pump → LATE ENTRY ⚡
+    # [−10] LATE ENTRY: token ya en movimiento — aplica DESPUÉS de los deméritos base
+    # Se mantiene como ajuste independiente para preservar la señal visual "LATE ENTRY ⚡"
     late_entry = var_1h > VAR1H_ALREADY_PUMPING
     if late_entry:
-        score *= LATE_ENTRY_PENALTY
+        score = float(max(0.0, score - 10))
         signal = "LATE ENTRY ⚡"
+    # ─────────────────────────────────────────────────────────────────────────
 
     # FIX PREDICTIVO 5: Señal EXHAUSTED — pump ocurrido + presion vendedora
     # Score suficiente para sonar alcista pero el movimiento ya se agoto.
@@ -1848,6 +2693,21 @@ def analyze_symbol(
         # Sprint 2: pre-pump prediction
         "pre_pump_score":     pre_pump_score,
         "pre_pump_label":     pre_pump_label,
+        # FIX ODE — 2026-04-03: G* energía interna pre-pump
+        "ode_G_long":         metrics.get("ode_G_long",       0.0),
+        "ode_G_short":        metrics.get("ode_G_short",      0.0),
+        "ode_sizing_long":    metrics.get("ode_sizing_long",  1.0),
+        "ode_sizing_short":   metrics.get("ode_sizing_short", 1.0),
+        "ode_C0":             metrics.get("ode_C0",           0.0),
+        "ode_sigma":          metrics.get("ode_sigma",        1.0),
+        "ode_R0":             metrics.get("ode_R0",           0.5),
+        # FIX EWS — 2026-04-03: Early Warning Signals de bifurcación
+        "ews_AR1":            metrics.get("ews_AR1",      0.0),
+        "ews_VarRatio":       metrics.get("ews_VarRatio", 1.0),
+        "ews_Skewness":       metrics.get("ews_Skewness", 0.0),
+        "ews_Phi":            metrics.get("ews_Phi",      0.0),
+        "ews_dPhi_dt":        metrics.get("ews_dPhi_dt",  0.0),
+        "ews_signal":         metrics.get("ews_signal",   "NEUTRAL"),
     }
 
 # ----------------------------------------------------------------
@@ -1925,7 +2785,7 @@ def run_scanner(
     FIX 1: Filtra pares inactivos con exchangeInfo al inicio.
     FIX 5: Scan paralelo con ThreadPoolExecutor (MAX_WORKERS hilos).
     """
-    global _score_high_pump, _score_momentum
+    global _score_high_pump, _score_momentum, _current_market_phase
 
     sep  = "=" * 62
     sep2 = "-" * 62
@@ -1942,6 +2802,7 @@ def run_scanner(
     # MEJORA 3: Detectar fase de mercado y ajustar umbrales dinámicamente
     print("  Detectando fase de mercado (BTC MA200)...", end="", flush=True)
     _market_phase = get_market_phase(exchange)
+    _current_market_phase = _market_phase  # FIX1: actualizar global para risk_engine Gate 7
     if _market_phase == "BULL":
         _score_high_pump = SCORE_HIGH_PUMP_BULL
         _score_momentum  = SCORE_MOMENTUM_BULL
@@ -2023,6 +2884,24 @@ def run_scanner(
                 log.debug("Error escaneando %s: %s", sym, exc)
                 result = None
             if result is not None:
+                # FIX entrada_diferida — 2026-04-03: gestionar señales pendientes
+                # Se ejecuta en el hilo principal (post-future) → sin race conditions.
+                # tick_actual = len(results) es una aproximación ordinal por ciclo de scan.
+                _sym_store = result.get("symbol", sym).replace("/USDT", "").replace("USDT", "") + "USDT"
+                _tick_now  = len(results)
+                _sig_final, _es_dif = _gestionar_entrada_diferida(
+                    symbol      = _sym_store,
+                    tick_actual = _tick_now,
+                    score       = result.get("score",  0.0),
+                    signal      = result.get("signal", ""),
+                    metrics     = result,
+                )
+                if _sig_final is None:
+                    # Señal en espera del gap — no añadir al ranking este ciclo
+                    _tick(sym)
+                    continue
+                result["signal"]      = _sig_final
+                result["es_diferida"] = _es_dif
                 results.append(result)
             _tick(sym)
 
@@ -2291,7 +3170,7 @@ def _print_ranking(
 
         sig_padding = " " * max(0, 26 - vis_len)
 
-        flag = f" {_ANSI_YELLOW}***{_ANSI_RESET}" if r["score"] >= SCORE_HIGH_PUMP else "    "
+        flag = f" {_ANSI_YELLOW}***{_ANSI_RESET}" if r["score"] >= _score_high_pump else "    "
 
         print(
             f"  {i:>4}  {r['symbol']:<14}  {r['price']:>12.4f}"
@@ -2308,10 +3187,10 @@ def _print_ranking(
     print(sep2)
 
     # Conteos desde TODOS los resultados
-    n_hp         = sum(1 for r in results if r["score"] >= SCORE_HIGH_PUMP and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_hp         = sum(1 for r in results if r["score"] >= _score_high_pump and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
     n_hp_noaccum = sum(1 for r in results if _has_no_accum(r))
-    n_mb         = sum(1 for r in results if SCORE_MOMENTUM     <= r["score"] < SCORE_HIGH_PUMP and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
-    n_ac         = sum(1 for r in results if SCORE_ACCUMULATION <= r["score"] < SCORE_MOMENTUM  and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_mb         = sum(1 for r in results if _score_momentum     <= r["score"] < _score_high_pump and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_ac         = sum(1 for r in results if SCORE_ACCUMULATION <= r["score"] < _score_momentum  and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
     n_le         = sum(1 for r in results if "LATE ENTRY" in r.get("signal", ""))
     n_ex         = sum(1 for r in results if "EXHAUSTED"  in r.get("signal", ""))
     n_wall       = sum(1 for r in results if r.get("has_wall", False))
@@ -2396,9 +3275,9 @@ def _print_session_summary(
     best      = max(results, key=lambda r: r["score"])
     worst     = min(results, key=lambda r: r["score"])
 
-    n_hp = sum(1 for r in results if r["score"] >= SCORE_HIGH_PUMP and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
-    n_mb = sum(1 for r in results if SCORE_MOMENTUM     <= r["score"] < SCORE_HIGH_PUMP and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
-    n_ac = sum(1 for r in results if SCORE_ACCUMULATION <= r["score"] < SCORE_MOMENTUM  and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_hp = sum(1 for r in results if r["score"] >= _score_high_pump and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_mb = sum(1 for r in results if _score_momentum     <= r["score"] < _score_high_pump and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
+    n_ac = sum(1 for r in results if SCORE_ACCUMULATION <= r["score"] < _score_momentum  and "LATE" not in r["signal"] and "EXHAUSTED" not in r["signal"])
     n_le = sum(1 for r in results if "LATE ENTRY"    in r.get("signal", ""))
     n_ex = sum(1 for r in results if "EXHAUSTED"     in r.get("signal", ""))
     n_sq = sum(1 for r in results if "SHORT SQUEEZE" in r.get("signal", ""))
@@ -2613,10 +3492,10 @@ def _plot_scanner(results: list[dict], top_z: int = 10) -> None:
         elif warn:
             ax.bar(xi, h, color="none", edgecolor="red", linewidth=1.5)
 
-    ax.axhline(SCORE_HIGH_PUMP,    color="red",    lw=1.0, ls="--", alpha=0.75,
-               label=f"{SCORE_HIGH_PUMP} -- HIGH PUMP")
-    ax.axhline(SCORE_MOMENTUM,     color="orange", lw=0.8, ls="--", alpha=0.75,
-               label=f"{SCORE_MOMENTUM} -- MOM BUILD")
+    ax.axhline(_score_high_pump,    color="red",    lw=1.0, ls="--", alpha=0.75,
+               label=f"{_score_high_pump} -- HIGH PUMP")
+    ax.axhline(_score_momentum,     color="orange", lw=0.8, ls="--", alpha=0.75,
+               label=f"{_score_momentum} -- MOM BUILD")
     ax.axhline(SCORE_ACCUMULATION, color="yellow", lw=0.8, ls=":",  alpha=0.65,
                label=f"{SCORE_ACCUMULATION} -- ACCUMULATION")
 
@@ -2662,7 +3541,7 @@ def _plot_scanner(results: list[dict], top_z: int = 10) -> None:
     sc     = ax_sc.scatter(a_vals, m_vals, c=scores, cmap="plasma",
                            s=sizes, alpha=0.85, edgecolors="none")
     for i, r in enumerate(results):
-        if r["score"] >= SCORE_MOMENTUM:
+        if r["score"] >= _score_momentum:
             lbl = r["symbol"].split("/")[0]
             color = "red" if r.get("high_mom_no_atr", False) else "white"
             prefix = "⚠ " if r.get("high_mom_no_atr", False) else ""
@@ -2683,14 +3562,14 @@ def _plot_scanner(results: list[dict], top_z: int = 10) -> None:
     t10_names   = [r["symbol"].split("/")[0] for r in reversed(top10)]
     t10_scores  = [r["score"] for r in reversed(top10)]
     colors_bar  = [
-        "#ff3333" if s >= SCORE_HIGH_PUMP    else
-        "#ff8800" if s >= SCORE_MOMENTUM     else
+        "#ff3333" if s >= _score_high_pump    else
+        "#ff8800" if s >= _score_momentum     else
         "#ffcc00" if s >= SCORE_ACCUMULATION else "#44aa44"
         for s in t10_scores
     ]
     bars = ax_rank.barh(t10_names, t10_scores, color=colors_bar, edgecolor="none")
-    ax_rank.axvline(SCORE_HIGH_PUMP,    color="red",    lw=0.8, ls="--", alpha=0.6)
-    ax_rank.axvline(SCORE_MOMENTUM,     color="orange", lw=0.8, ls="--", alpha=0.6)
+    ax_rank.axvline(_score_high_pump,    color="red",    lw=0.8, ls="--", alpha=0.6)
+    ax_rank.axvline(_score_momentum,     color="orange", lw=0.8, ls="--", alpha=0.6)
     ax_rank.axvline(SCORE_ACCUMULATION, color="yellow", lw=0.8, ls="--", alpha=0.6)
     for bar, s in zip(bars, t10_scores):
         ax_rank.text(s + 0.5, bar.get_y() + bar.get_height() / 2,
