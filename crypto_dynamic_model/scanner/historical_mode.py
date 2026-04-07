@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import time
+import uuid
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -747,18 +748,169 @@ class HistoricalSimulator:
         PULLBACK_MAX = float(entrada_cfg.get("pullback_max",  0.015))
 
         # ══════════════════════════════════════════════════════════════════════
-        # FASE 2: hay un shock pendiente → verificar pullback
+        # FASE 2: hay un shock pendiente → verificar pullback o breakout
+        # FIX sistema hibrido — 2026-04-07
         # ══════════════════════════════════════════════════════════════════════
         if sym in self._shock_cache:
             cache           = self._shock_cache[sym]
             velas_esp       = cache.get("velas_esperadas", 0) + 1
             precio_shock    = cache["precio_shock"]
             ret_desde_shock = (price - precio_shock) / precio_shock
+            _signal_id      = cache.get("signal_id", "")
+            _skew_shock     = cache.get("skew_shock", 0.5)
 
-            # — timeout: demasiadas velas sin pullback válido —
-            if velas_esp > VELAS_ESPERA:
+            # ── Cargar parametros del sistema hibrido ─────────────────────
+            _sl_cfg         = calib.get("stop_limit_dinamico_paxg", {})
+            _SKEW_THRESHOLD = float(_sl_cfg.get("skew_min", 0.3))
+            _SL_K           = float(_sl_cfg.get("k", 0.4))
+            _SL_TIMEOUT     = int(_sl_cfg.get("timeout", 5))
+            # FIX desactivar Path B — 2026-04-07: grid search definitivo
+            # mostro ALL_PULLBACK E=+0.25 vs ALL_BREAKOUT E=+0.026.
+            # Hibrido optimo E=+0.2508, delta vs pullback puro = +0.0008.
+            # Path B no anade edge. enabled=false en calibration.json.
+            _is_breakout    = (
+                _skew_shock >= _SKEW_THRESHOLD
+                and bool(_sl_cfg)
+                and _sl_cfg.get("enabled", False)
+            )
+
+            # ── Determinar timeout segun path ─────────────────────────────
+            _timeout_actual = _SL_TIMEOUT if _is_breakout else VELAS_ESPERA
+
+            # — timeout: demasiadas velas sin activacion —
+            if velas_esp > _timeout_actual:
                 del self._shock_cache[sym]
                 # fall through a FASE 1 para detectar nuevo shock si aplica
+
+            # ══════════════════════════════════════════════════════════════
+            # PATH B — BREAKOUT (skew >= threshold)
+            # FIX sistema hibrido — 2026-04-07
+            # ══════════════════════════════════════════════════════════════
+            elif _is_breakout:
+                # Stop dinamico: entry = precio_shock * (1 + k * sqrt(v_norm) * ATR_ref/100)
+                _v_norm_shock = cache.get("v_norm_shock", v_norm_actual)
+                _ATR_ref_pct  = float(h_params["ATR_ref_pct"])
+                _ATR_ref_dec  = _ATR_ref_pct / 100.0
+                _stop_dist    = _SL_K * (max(_v_norm_shock, 0.01) ** 0.5) * _ATR_ref_dec
+                _precio_stop  = precio_shock * (1.0 + _stop_dist)
+
+                _high_actual = float(highs[-1])
+
+                if _high_actual < _precio_stop:
+                    # Stop no activado aun — seguir esperando
+                    self._shock_cache[sym]["velas_esperadas"] = velas_esp
+                    return None
+
+                # ── ACTIVACION del stop-limit — entrar ────────────────────
+                # Aplicar blocked_hours
+                blocked_hours = h_params.get("blocked_hours_utc", [])
+                if blocked_hours and bar_ts is not None:
+                    try:
+                        if bar_ts.hour in blocked_hours:
+                            del self._shock_cache[sym]
+                            return None
+                    except Exception:
+                        pass
+
+                # Cooldown
+                cooldown = int(h_params.get("cooldown_velas", 0))
+                if cooldown > 0:
+                    ultima      = self._cooldown_tracker.get(sym, -cooldown - 1)
+                    velas_trans = self._scan_tick - ultima
+                    if velas_trans < cooldown:
+                        del self._shock_cache[sym]
+                        return None
+                    self._cooldown_tracker[sym] = self._scan_tick
+
+                F_norm_cache = cache.get("F_norm", F_norm)
+                direction    = cache["senal"]["direction"]
+                del self._shock_cache[sym]
+
+                # SL/TP del modelo Heston (entrada al precio del stop)
+                v0_norm = max(v_norm_actual, 1.5)
+                sl_tp   = calcular_sl_tp_heston(
+                    precio_entrada = _precio_stop,
+                    direction      = direction,
+                    kappa          = float(h_params["kappa"]),
+                    xi             = float(h_params["xi"]),
+                    rho            = float(h_params["rho"]),
+                    mu             = float(h_params.get("mu", 0.0)),
+                    v0_norm        = v0_norm,
+                    ATR_ref_pct    = _ATR_ref_pct,
+                    n_paths        = 200,
+                    sl_percentile  = int(h_params.get("sl_percentile", 95)),
+                )
+
+                ccxt_sym      = f"{sym[:-4]}/USDT"
+                atr_last_usdt = atr_last * _precio_stop
+                score         = 60.0 + min(F_norm_cache * 10.0, 40.0)
+
+                print(f"  [{sym}] BREAKOUT ENTRY "
+                      f"skew={_skew_shock:.2f} "
+                      f"stop={_precio_stop:.2f} "
+                      f"vela+{velas_esp}")
+
+                return {
+                    "symbol"          : ccxt_sym,
+                    "score"           : score,
+                    "buy_ratio"       : 0.75 if direction == "LONG" else 0.25,
+                    "atr_last"        : atr_last_usdt,
+                    "price"           : _precio_stop,
+                    "mom_dir"         : "SUBIENDO" if direction == "LONG" else "BAJANDO",
+                    "signal"          : "COMMODITY_HESTON_BREAKOUT",
+                    "var_24h"         : 0.0,
+                    "var_1h"          : ret_actual,
+                    "vol_24h"         : vol_actual * _precio_stop,
+                    "streak"          : 1,
+                    "fuerza_v"        : 0.0,
+                    "vol_decaying"    : False,
+                    "pre_pump_score"  : 0.0,
+                    "funding_rate"    : 0.0,
+                    "jens_score"      : score,
+                    "parab_label"     : "NEUTRAL",
+                    "is_parab_down"   : False,
+                    "market_phase"    : self._current_phase,
+                    "ode_G_long"      : F_norm_cache if direction == "LONG"  else 0.0,
+                    "ode_G_short"     : F_norm_cache if direction == "SHORT" else 0.0,
+                    "ode_sizing_long" : 0.6 if direction == "LONG"  else 0.0,
+                    "ode_sizing_short": 0.6 if direction == "SHORT" else 0.0,
+                    "ode_C0"          : 0.0,
+                    "ode_sigma"       : sigma_norm,
+                    "ode_R0"          : 0.5,
+                    "ews_Phi"         : 0.0,
+                    "ews_dPhi_dt"     : 0.0,
+                    "ews_AR1"         : 0.0,
+                    "ews_VarRatio"    : 1.0,
+                    "ews_Skewness"    : 0.0,
+                    "ews_signal"      : "NEUTRAL",
+                    "sl_override"     : sl_tp["sl"],
+                    "tp1_override"    : sl_tp["tp1"],
+                    "tp2_override"    : sl_tp["tp2"],
+                    "tp3_override"    : sl_tp["tp3"],
+                    "sl_pct"          : sl_tp["sl_pct"],
+                    "tp1_pct"         : sl_tp["tp1_pct"],
+                    "rr"              : sl_tp["rr"],
+                    "prob_tp"         : sl_tp["prob_tp"],
+                    "v_norm_actual"   : round(_v_norm_shock, 4),
+                    "sigma_norm"      : round(cache.get("sigma_norm_shock", sigma_norm), 4),
+                    "vol_rel_norm"    : round(cache.get("vol_rel_shock", vol_rel_norm), 4),
+                    "ATR_norm"        : round(ATR_norm, 4),
+                    "F_norm"          : round(F_norm_cache, 4),
+                    "pipeline"        : "COMMODITY_HESTON",
+                    "direction"       : direction,
+                    "bar_ts"          : bar_ts,
+                    # FIX sistema hibrido — 2026-04-07
+                    "signal_id"       : _signal_id,
+                    "system_type"     : "breakout",
+                    "entry_type"      : "stop_limit",
+                    "skew"            : round(_skew_shock, 4),
+                    "activation_delay": velas_esp,
+                    "risk_factor"     : 0.5,
+                }
+
+            # ══════════════════════════════════════════════════════════════
+            # PATH A — PULLBACK (skew < threshold, sistema original)
+            # ══════════════════════════════════════════════════════════════
 
             # — caída excesiva: señal inválida (no fue pullback, fue reversión) —
             elif ret_desde_shock < -PULLBACK_MAX:
@@ -793,10 +945,6 @@ class HistoricalSimulator:
                 F_norm_cache = cache.get("F_norm", F_norm)
                 direction    = cache["senal"]["direction"]
                 # FIX v_norm entrada diferida — 2026-04-05
-                # El gate de risk_engine verifica v_norm_actual >= v_norm_min=3.0.
-                # En la vela de confirmación la volatilidad ya decayó (kappa=0.0476
-                # → τ=21v). Usar v_norm del shock original para los gates.
-                # v_norm_actual sigue usándose para SL/TP (volatilidad real actual).
                 v_norm_shock = cache.get("v_norm_shock", v_norm_actual)
                 del self._shock_cache[sym]
 
@@ -819,8 +967,26 @@ class HistoricalSimulator:
                 atr_last_usdt = atr_last * price
                 score         = 60.0 + min(F_norm_cache * 10.0, 40.0)
 
-                print(f"  [{sym}] ENTRADA DIFERIDA "
+                # FIX sistema dual base+premium — 2026-04-07
+                # Completar score con componente delay
+                _score_parcial = cache.get("score_parcial", 0)
+                _DELAY_TARGET  = int(calib.get("stop_limit_dinamico_paxg", {})
+                                     .get("premium_componentes", {})
+                                     .get("delay_equal", 2))
+                _quality_score = _score_parcial + (1 if velas_esp == _DELAY_TARGET else 0)
+                _quality_score = min(_quality_score, 3)
+
+                # Determinar tier y risk_factor desde calibration.json
+                _sl_dual2       = calib.get("stop_limit_dinamico_paxg", {})
+                _SCORE_MIN_PREM = int(_sl_dual2.get("premium_score_min", 3))
+                _MULTIPLIER     = float(_sl_dual2.get("premium_multiplier", 1.5))
+                _tier           = "premium" if _quality_score >= _SCORE_MIN_PREM else "base"
+                _risk_factor    = _MULTIPLIER if _tier == "premium" else 1.0
+
+                print(f"  [{sym}] PULLBACK ENTRY "
                       f"pullback={ret_desde_shock*100:.2f}% "
+                      f"tier={_tier} score={_quality_score} "
+                      f"risk={_risk_factor:.1f}x "
                       f"vela+{velas_esp}")
 
                 return {
@@ -870,9 +1036,7 @@ class HistoricalSimulator:
                     "tp1_pct"         : sl_tp["tp1_pct"],
                     "rr"              : sl_tp["rr"],
                     "prob_tp"         : sl_tp["prob_tp"],
-                    # FIX v_norm entrada diferida — 2026-04-05:
-                    # gate risk_engine usa v_norm_actual para verificar shock >= 3.0.
-                    # Reportar v_norm del SHOCK (no de la vela de confirmación decaída).
+                    # FIX v_norm entrada diferida — 2026-04-05
                     "v_norm_actual"   : round(v_norm_shock,  4),
                     "sigma_norm"      : round(sigma_norm,    4),
                     "vol_rel_norm"    : round(vol_rel_norm,  4),
@@ -885,7 +1049,20 @@ class HistoricalSimulator:
                     # Campos específicos de entrada diferida
                     "velas_espera"    : velas_esp,
                     "pullback_pct"    : round(ret_desde_shock * 100, 3),
-                    "v_norm_confirm"  : round(v_norm_actual, 4),   # v_norm real en confirmación
+                    "v_norm_confirm"  : round(v_norm_actual, 4),
+                    # FIX sistema hibrido — 2026-04-07
+                    "signal_id"       : _signal_id,
+                    "system_type"     : "pullback",
+                    "entry_type"      : "market",
+                    "skew"            : round(_skew_shock, 4),
+                    "activation_delay": float(velas_esp),
+                    # FIX sistema dual base+premium — 2026-04-07
+                    "risk_factor"     : _risk_factor,
+                    "tier"            : _tier,
+                    "quality_score"   : _quality_score,
+                    "shock_duration"  : cache.get("shock_duration", 0),
+                    "upper_wick"      : round(cache.get("upper_wick", 0.5), 4),
+                    "hora_utc_shock"  : cache.get("hora_utc", 0),
                 }
 
             else:
@@ -931,16 +1108,80 @@ class HistoricalSimulator:
             except Exception:
                 pass
 
+        # FIX sistema hibrido — 2026-04-07: calcular skew y signal_id en FASE 1
+        _high_last = float(highs[-1])
+        _low_last  = float(lows[-1])
+        _rango     = _high_last - _low_last
+        if _rango > 1e-10:
+            _skew_shock = (price - _low_last) / _rango
+        else:
+            _skew_shock = 0.5
+
+        _signal_id = str(uuid.uuid5(
+            uuid.NAMESPACE_DNS,
+            f"{sym}_{bar_ts}_{v_norm_actual:.4f}",
+        ))
+
+        # FIX sistema dual base+premium — 2026-04-07
+        # Filtro A: sigma_norm >= 1.33 AND shock_duration <= 2
+        _fc = calib.get("heston_oscillator", {}).get(sym, {}).get("filtro_calidad", {})
+        _SIGMA_MIN = float(_fc.get("sigma_norm_min", 1.33))
+        _DUR_MAX   = int(_fc.get("shock_dur_max", 2))
+
+        # shock_duration: cuantas velas consecutivas subiendo antes del shock
+        _shock_dur = 1
+        _tick_idx  = len(closes) - 1  # indice de la vela actual en el slice
+        for _k in range(1, 8):
+            _t_back = _tick_idx - _k
+            if _t_back < 0:
+                break
+            if closes[_t_back] < closes[_t_back + 1]:
+                _shock_dur = _k + 1
+            else:
+                break
+
+        _filtro_A = sigma_norm >= _SIGMA_MIN and _shock_dur <= _DUR_MAX
+
+        # upper_wick = (high - max(open, close)) / rango
+        _open_last = float(df_slice["open"].iloc[-1]) if len(df_slice) > 0 else price
+        _upper_wick = (_high_last - max(_open_last, price)) / _rango if _rango > 1e-10 else 0.5
+
+        # Score parcial (hora + UW; delay se anade en FASE 2)
+        _score_parcial = 0
+        _sl_dual = calib.get("stop_limit_dinamico_paxg", {})
+        _HORA_MIN = int(_sl_dual.get("premium_componentes", {}).get("hora_utc_min", 16))
+        _UW_MAX   = float(_sl_dual.get("premium_componentes", {}).get("upper_wick_max", 0.18))
+        _hora_utc = bar_ts.hour if hasattr(bar_ts, "hour") else 0
+        if _hora_utc >= _HORA_MIN:
+            _score_parcial += 1
+        if _upper_wick <= _UW_MAX:
+            _score_parcial += 1
+
+        # Si no pasa Filtro A -> no cachear el shock
+        if not _filtro_A:
+            return None
+
         # Guardar shock en cache — NO entrar en la vela del shock
         self._shock_cache[sym] = {
-            "precio_shock"   : price,
-            "senal"          : señal,
-            "F_norm"         : F_norm,
-            "v_norm_shock"   : v_norm_actual,
-            "velas_esperadas": 0,
+            "precio_shock"    : price,
+            "senal"           : señal,
+            "F_norm"          : F_norm,
+            "v_norm_shock"    : v_norm_actual,
+            "vol_rel_shock"   : vol_rel_norm,
+            "sigma_norm_shock": sigma_norm,
+            "skew_shock"      : _skew_shock,
+            "signal_id"       : _signal_id,
+            "bar_ts_shock"    : bar_ts,
+            "velas_esperadas" : 0,
+            # FIX sistema dual base+premium — 2026-04-07
+            "shock_duration"  : _shock_dur,
+            "upper_wick"      : _upper_wick,
+            "score_parcial"   : _score_parcial,
+            "hora_utc"        : _hora_utc,
         }
 
-        print(f"  [{sym}] SHOCK DETECTADO — esperando pullback "
+        print(f"  [{sym}] SHOCK DETECTADO — sigma={sigma_norm:.2f} "
+              f"dur={_shock_dur} uw={_upper_wick:.2f} "
               f"vol_rel={vol_rel_norm:.1f}x "
               f"v_norm={v_norm_actual:.2f} "
               f"precio={price:.2f}")

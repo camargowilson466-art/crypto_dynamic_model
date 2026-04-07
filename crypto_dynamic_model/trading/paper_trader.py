@@ -125,6 +125,20 @@ class Trade:
     # Se resetea a 0 cuando mom_dir cambia a cualquier estado no adverso.
     contador_colapsando  : int   = 0
 
+    # FIX sistema hibrido — 2026-04-07: trazabilidad pullback vs breakout
+    signal_id        : str   = ""       # UUID5 reproducible por senal Heston
+    system_type      : str   = ""       # "pullback" | "breakout" | ""
+    entry_type       : str   = ""       # "market" | "stop_limit" | ""
+    skew             : float = 0.0      # asimetria de la vela del shock
+    activation_delay : float = 0.0      # velas hasta activacion (breakout)
+    risk_factor      : float = 1.0      # 1.0 base | 1.5 premium
+
+    # FIX sistema dual base+premium — 2026-04-07
+    tier             : str   = ""       # "base" | "premium"
+    quality_score    : int   = 0        # 0-3 score de calidad
+    shock_duration_val: int  = 0        # velas consecutivas subiendo
+    upper_wick_val   : float = 0.0      # (high - max(open,close)) / rango
+
     def hold_hours(self) -> float:
         ref = self.exit_time if self.is_closed else time.time()
         return (ref - self.entry_time) / 3600
@@ -231,13 +245,12 @@ class PaperTrader:
         try:
             os.makedirs("data", exist_ok=True)
             state = {
-                "capital"          : self.risk.capital,
-                "capital_peak"     : self.risk.capital_peak,
-                "consecutive_loss" : self.risk.consecutive_loss,
-                "trading_paused"   : self.risk.trading_paused,
-                "pause_until_ts"   : getattr(self.risk, "pause_until_ts", 0.0),
-                "daily_loss_usdt"  : self.risk.daily_loss_usdt,
-                "daily_reset_ts"   : self.risk.daily_reset_ts,
+                "capital"         : self.risk.capital,
+                "capital_peak"    : self.risk.capital_peak,
+                "trading_paused"  : self.risk.trading_paused,
+                "pause_until_ts"  : getattr(self.risk, "pause_until_ts", 0.0),
+                "daily_loss_usdt" : self.risk.daily_loss_usdt,
+                "daily_reset_ts"  : self.risk.daily_reset_ts,
             }
             with open(RISK_STATE_FILE, "w") as f:
                 json.dump(state, f, indent=2)
@@ -253,17 +266,27 @@ class PaperTrader:
                 state = json.load(f)
             self.risk.capital           = float(state.get("capital",          self.risk.capital))
             self.risk.capital_peak      = float(state.get("capital_peak",     self.risk.capital_peak))
-            self.risk.consecutive_loss  = int  (state.get("consecutive_loss", 0))
             self.risk.trading_paused    = bool (state.get("trading_paused",   False))
             self.risk.daily_loss_usdt   = float(state.get("daily_loss_usdt",  0.0))
             self.risk.daily_reset_ts    = float(state.get("daily_reset_ts",   0.0))
+            _put = float(state.get("pause_until_ts", 0.0))
             if hasattr(self.risk, "pause_until_ts"):
-                self.risk.pause_until_ts = float(state.get("pause_until_ts", 0.0))
-            if self.risk.trading_paused:
+                self.risk.pause_until_ts = _put
+            # consecutive_loss NUNCA se restaura: el CB cuenta racha dentro de la sesión.
+            # Si hay pausa activa se restaura la pausa; al expirar el contador arranca en 0.
+            self.risk.consecutive_loss = 0
+            _pausa_activa = bool(state.get("trading_paused", False)) and time.time() < _put
+            if _pausa_activa:
+                self.risk.trading_paused = True
+                mins_restantes = (_put - time.time()) / 60
                 print(
-                    f"[PaperTrader] Estado de pausa restaurado — "
-                    f"consecutive_loss={self.risk.consecutive_loss}"
+                    f"[PaperTrader] Pausa activa restaurada — "
+                    f"expira en {mins_restantes:.0f} min (consecutive_loss=0 al reanudar)"
                 )
+            else:
+                self.risk.trading_paused = False
+                self.risk.pause_reason   = ""
+                self.risk.pause_until_ts = 0.0
         except Exception as e:
             print(f"[PaperTrader] Error cargando risk state: {e}")
 
@@ -465,6 +488,65 @@ class PaperTrader:
             p_tp1_entrada           = float(eval_r.get("p_tp1", 0.0)),
         )
 
+        # FIX sistema hibrido — 2026-04-07: copiar campos de trazabilidad
+        trade.signal_id        = str(scanner_row.get("signal_id",        ""))
+        trade.system_type      = str(scanner_row.get("system_type",      ""))
+        trade.entry_type       = str(scanner_row.get("entry_type",       ""))
+        trade.skew             = float(scanner_row.get("skew",            0.0))
+        trade.activation_delay = float(scanner_row.get("activation_delay", 0.0))
+        trade.risk_factor      = float(scanner_row.get("risk_factor",     1.0))
+        # FIX sistema dual base+premium — 2026-04-07
+        trade.tier              = str(scanner_row.get("tier",              ""))
+        trade.quality_score     = int(scanner_row.get("quality_score",     0))
+        trade.shock_duration_val = int(scanner_row.get("shock_duration",   0))
+        trade.upper_wick_val    = float(scanner_row.get("upper_wick",      0.0))
+
+        # FIX SL/TP override Heston normalizado — 2026-04-05
+        # Log de variables normalizadas cuando el trade viene del pipeline Heston.
+        if scanner_row.get("pipeline") == "COMMODITY_HESTON":
+            import logging as _log_ht
+            _ht_log = _log_ht.getLogger(__name__)
+            _ht_log.info(
+                "[%s] COMMODITY_HESTON %s  v_norm=%.2f  F_norm=%.3f  "
+                "SL=%s%%  TP1=%s%%  RR=%.2fx  P(TP)=%.2f",
+                scanner_row.get("symbol", "?"),
+                eval_r.get("direction", "?"),
+                scanner_row.get("v_norm_actual", 0.0),
+                scanner_row.get("F_norm", 0.0),
+                scanner_row.get("sl_pct",  "?"),
+                scanner_row.get("tp1_pct", "?"),
+                scanner_row.get("rr",  0.0),
+                scanner_row.get("prob_tp", 0.0),
+            )
+
+        # FIX ODE log — 2026-04-03: almacenar métricas G* para CSV
+        _d_ode = eval_r["direction"]
+        try:
+            trade.ode_G_star = float(scanner_row.get(
+                "ode_G_long" if _d_ode == "LONG" else "ode_G_short", 0.0))
+            trade.ode_sizing = float(eval_r.get("ode_sizing", 1.0))
+            trade.ode_C0     = float(scanner_row.get("ode_C0",    0.0))
+            trade.ode_sigma  = float(scanner_row.get("ode_sigma", 1.0))
+            trade.ode_R0     = float(scanner_row.get("ode_R0",    0.5))
+        except Exception:
+            pass
+        try:
+            # FIX bar timestamp — 2026-04-05: hora UTC de la vela (no wall-clock)
+            _bar_ts = scanner_row.get("bar_ts")
+            trade.bar_utc_hour = int(_bar_ts.hour) if _bar_ts is not None else -1
+        except Exception:
+            trade.bar_utc_hour = -1
+
+        # FIX EWS log — 2026-04-03: almacenar EWS para CSV
+        try:
+            trade.ews_Phi      = float(eval_r.get("ews_Phi",       0.0))
+            trade.ews_AR1      = float(scanner_row.get("ews_AR1",      0.0))
+            trade.ews_VarRatio = float(scanner_row.get("ews_VarRatio", 1.0))
+            trade.ews_Skewness = float(scanner_row.get("ews_Skewness", 0.0))
+            trade.ews_signal   = str(scanner_row.get("ews_signal",     "NEUTRAL"))
+        except Exception:
+            pass
+
         with self._lock:
             # Re-verificar: otro thread pudo haber abierto el mismo símbolo
             # mientras evaluate_entry() corría sin lock (TOCTOU fix)
@@ -492,7 +574,12 @@ class PaperTrader:
             pass
 
         try:
-            self.logger.log_open(trade, self.risk.get_status()["capital"])
+            _phase = ""  # FIX market_phase — 2026-04-03
+            try:
+                from scanner.momentum_scanner import _current_market_phase as _phase  # FIX market_phase — 2026-04-03
+            except Exception:
+                pass
+            self.logger.log_open(trade, self.risk.get_status()["capital"], phase=_phase)
         except Exception:
             pass
 
@@ -644,6 +731,22 @@ class PaperTrader:
             else:
                 return self._close(t, price, "MAX_TIME", pct=1.0)
 
+        # 2.5. Salida por falta de progreso hacia TP1 — evita esperar 2h hasta el SL
+        # Si en 45 min el precio no avanzó ≥25% del camino a TP1 → entrada fallida, salir
+        if not t.tp1_hit:
+            _hold_min = (time.time() - t.entry_time) / 60
+            if _hold_min >= 45:
+                _entry    = t.entry_price
+                _tp1      = t.tp1
+                if d == "LONG":
+                    _tp1_dist = _tp1 - _entry
+                    _progreso = (price - _entry) / _tp1_dist if _tp1_dist > 0 else 0.0
+                else:
+                    _tp1_dist = _entry - _tp1
+                    _progreso = (_entry - price) / _tp1_dist if _tp1_dist > 0 else 0.0
+                if _progreso < 0.25:
+                    return self._close(t, price, "NO_PROGRESS", pct=1.0)
+
         # 3. TP1 — detectar via hi/lo, cerrar parcial al nivel TP1
         tp1_hit = (
             (d == "LONG"  and hi >= t.tp1 and not t.tp1_hit) or
@@ -658,13 +761,20 @@ class PaperTrader:
             fees_tp1        = ROUND_TRIP_FEE * t.entry_price * closed_qty
             t.pnl_usdt     += pnl
             t.fees_usdt    += fees_tp1
+            # Fix A+B: actualizar capital y capital_deployed inmediatamente con el delta TP1
+            pnl_tp1_neto = pnl - fees_tp1
+            self.risk.update_partial_close(pnl_tp1_neto)
+            self.risk.register_partial_close(fraccion=TP1_CLOSE_PCT)
+            # REVERT BT8 — 2026-04-03: trailing activa inmediatamente tras TP1
             if TRAILING_ACTIVATE_TP1:
                 t.trailing_active = True
             # P2-A: mover SL a breakeven (entry + fees round-trip) tras TP1
             if d == "LONG":
                 t.sl = t.entry_price * (1 + ROUND_TRIP_FEE)
+                t.min_price_seen = price  # FIX trailing tp1_hit — 2026-04-03: reset min_seen para evitar SL falso tras BE
             else:
                 t.sl = t.entry_price * (1 - ROUND_TRIP_FEE)
+                t.max_price_seen = price  # FIX trailing tp1_hit — 2026-04-03: reset max_seen para evitar SL falso tras BE
             # S2-2: registrar cierre parcial en CSV
             try:
                 st = self.risk.get_status()
@@ -691,6 +801,10 @@ class PaperTrader:
             fees_tp2        = ROUND_TRIP_FEE * t.entry_price * closed_qty
             t.pnl_usdt     += pnl
             t.fees_usdt    += fees_tp2
+            # Fix A+B: actualizar capital y capital_deployed inmediatamente con el delta TP2
+            pnl_tp2_neto = pnl - fees_tp2
+            self.risk.update_partial_close(pnl_tp2_neto)
+            self.risk.register_partial_close(fraccion=TP2_CLOSE_PCT)
             # S2-2: registrar cierre parcial en CSV
             try:
                 st = self.risk.get_status()
@@ -844,6 +958,10 @@ class PaperTrader:
             sl_en_perdida = (d == "LONG" and t.sl < be_price) or (d == "SHORT" and t.sl > be_price)
             if sl_en_perdida:
                 t.sl = be_price
+                if d == "LONG":                   # FIX trailing tp1_hit — 2026-04-03
+                    t.min_price_seen = price       # FIX trailing tp1_hit — 2026-04-03: reset min_seen tras BE
+                else:                             # FIX trailing tp1_hit — 2026-04-03
+                    t.max_price_seen = price       # FIX trailing tp1_hit — 2026-04-03: reset max_seen tras BE
                 _logger.info(
                     "[TP_DIN] %s zona2 SL→break-even %.6f pct=%.0f%%",
                     t.symbol, be_price, pct_recorrido * 100
@@ -1002,11 +1120,13 @@ class PaperTrader:
         return None
 
     def _close(self, t: Trade, price: float, reason: str, pct: float) -> Trade:
-        qty_to_close    = t.qty_remaining * pct
-        pnl             = self._calc_pnl(t.direction, t.entry_price, price, qty_to_close)
-        t.pnl_usdt     += pnl
-        t.fees_usdt    += ROUND_TRIP_FEE * t.entry_price * qty_to_close
-        t.pnl_pct       = t.pnl_usdt / t.position_size * 100 if t.position_size else 0.0
+        qty_to_close     = t.qty_remaining * pct
+        pnl              = self._calc_pnl(t.direction, t.entry_price, price, qty_to_close)
+        fees_final       = ROUND_TRIP_FEE * t.entry_price * qty_to_close
+        pnl_final_neto   = pnl - fees_final   # Fix A: delta del cierre final (sin TP1/TP2)
+        t.pnl_usdt      += pnl
+        t.fees_usdt     += fees_final
+        t.pnl_pct        = t.pnl_usdt / t.position_size * 100 if t.position_size else 0.0
         t.exit_price    = price
         t.exit_time     = time.time()
         t.exit_reason   = reason
@@ -1037,11 +1157,30 @@ class PaperTrader:
             pass
 
         won = t.pnl_usdt > 0
-        self.risk.update_after_close(t.pnl_usdt, won)
+
+        # Gate 6.5 (Markov): registrar último resultado por par para el próximo trade
+        try:
+            _sym_clean = (t.symbol.replace("/USDT:USDT", "")
+                                  .replace("/USDT", "")
+                                  .replace("USDT", "") + "USDT")
+            if not hasattr(self, "_last_result"):
+                self._last_result = {}
+            self._last_result[_sym_clean] = "WIN" if won else "LOSS"
+            self.risk._last_result = self._last_result
+        except Exception:
+            pass
+
+        # Fix A: pasar solo el delta del cierre final (TP1/TP2 ya sumaron a capital)
+        self.risk.update_after_close(pnl_final_neto, won)
         self.risk.register_close(t.position_size, t.category)
         self.closed.append(t)
 
         try:
+            _phase = ""  # FIX market_phase — 2026-04-03
+            try:
+                from scanner.momentum_scanner import _current_market_phase as _phase  # FIX market_phase — 2026-04-03
+            except Exception:
+                pass
             st = self.risk.get_status()
             self.logger.log_close(
                 trade         = t,
@@ -1049,9 +1188,14 @@ class PaperTrader:
                 daily_loss_pct= st["daily_loss_pct"],
                 dd_pct        = st["drawdown_pct"],
                 consec_loss   = st["consecutive_loss"],
+                phase         = _phase,  # FIX market_phase — 2026-04-03
             )
-        except Exception:
-            pass
+        except Exception as _log_err:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(
+                "[LOGGER] Error escribiendo trade en CSV: %s: %s",
+                type(_log_err).__name__, _log_err,
+            )
 
         # Kelly Dinámico: registrar resultado para actualizar estimaciones futuras
         try:
@@ -1092,13 +1236,20 @@ class PaperTrader:
 
     @staticmethod
     def _calc_pnl(direction: str, entry: float, exit_p: float, qty: float) -> float:
-        """Retorna PnL neto en USDT descontando fees de Binance Futures (taker 0.10% round trip)."""
+        """
+        Retorna PnL neto en USDT descontando costos reales de Binance Futures.
+        FIX fees reales — 2026-04-04:
+          Antes: ROUND_TRIP_FEE=0.001 (0.10%) — sobreestimaba 2.5×
+          Ahora: taker 0.040% × 2 lados + slippage 0.030% × 2 lados = 0.14% total
+        """
+        from config.trading_costs import calcular_fees
         if direction == "LONG":
             gross = (exit_p - entry) * qty
         else:
             gross = (entry - exit_p) * qty
-        fee_usdt = ROUND_TRIP_FEE * entry * qty
-        return gross - fee_usdt
+        costos = calcular_fees(entry, exit_p, qty, hold_hours=0.0,
+                               direction=direction, incluir_funding=False)
+        return gross - costos["costo_total"]
 
     # ── Cierre de emergencia ───────────────────────────────────
 

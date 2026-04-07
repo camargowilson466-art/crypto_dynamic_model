@@ -300,7 +300,7 @@
     ]
   },
   "force_raw_norm": false,
-  "actualizado_en": "2026-04-06T00:06:01.645592",
+  "actualizado_en": "2026-04-07T03:01:19.095626",
   "fuente": "binance_backtester_walk_forward",
   "n_trades_simulados": 116801,
   "pesos_score": {
@@ -555,6 +555,14 @@
         "pullback_min": 0.001,
         "pullback_max": 0.015,
         "_nota": "Entrada diferida — NO entrar en vela del shock. FIX 2026-04-05"
+      },
+      "filtro_calidad": {
+        "sigma_norm_min": 1.33,
+        "shock_dur_max": 2,
+        "descripcion": "Filtro A obligatorio. sigma>=1.33 = volatilidad genuina, dur<=2 = shock explosivo. E_norm +0.419 vs baseline +0.250.",
+        "e_norm": 0.419,
+        "n_validacion": 234,
+        "fecha": "2026-04-07"
       }
     },
     "XAGUSDT": {
@@ -639,5 +647,52 @@
         "E_norm": 0.33
       }
     }
+  },
+  "stop_limit_dinamico_paxg": {
+    "enabled": false,
+    "k": 0.4,
+    "vel_max": 1,
+    "skew_min": 0.3,
+    "sl_k": 2.5,
+    "tp_rr": 1.2,
+    "timeout": 5,
+    "tau_decay": 21.0,
+    "formula": "entry = close * (1 + k * sqrt(v_norm) * ATR_ref/100)",
+    "risk_factor": 0.5,
+    "espacio": "NORMALIZADO",
+    "fecha": "2026-04-07",
+    "enabled_nota": "DESACTIVADO. Grid search 2026-04-07: ALL_PULLBACK E=+0.25 (N=513) vs ALL_BREAKOUT E=+0.026 (N=931). Hibrido optimo E=+0.2508, delta vs pullback puro = +0.0008. Path B no anade edge.",
+    "grid_search": {
+      "fecha": "2026-04-07",
+      "datos": "196445 velas, 2046 dias, 1349 senales Heston LONG",
+      "all_pullback_e": 0.25,
+      "all_pullback_n": 513,
+      "all_breakout_e": 0.026,
+      "all_breakout_n": 931,
+      "hibrido_optimo_e": 0.2508,
+      "hibrido_optimo_threshold": "skew_down >= 0.85",
+      "conclusion": "Path B breakout no anade edge sobre pullback puro"
+    },
+    "premium_score_min": 3,
+    "premium_multiplier": 1.5,
+    "premium_componentes": {
+      "hora_utc_min": 16,
+      "delay_equal": 2,
+      "upper_wick_max": 0.18
+    },
+    "modo_actual": "conservador_1.5x",
+    "modos_disponibles": {
+      "conservador": 1.5,
+      "balanceado": 2.0,
+      "agresivo": 2.5
+    },
+    "criterio_subida_modo": "E_premium_live >= 0.50 durante 90+ trades -> subir modo",
+    "n_premium_validacion": 79,
+    "e_premium": 0.57,
+    "e_base_only": 0.338,
+    "sharpe_dual_1_5x": 7.16,
+    "calmar_dual_1_5x": 69.3,
+    "max_dd_dual_1_5x": 5.42,
+    "fecha_dual": "2026-04-07"
   }
 }

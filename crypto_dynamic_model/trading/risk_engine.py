@@ -1359,6 +1359,19 @@ class RiskEngine:
             sizing["usdt"]      *= _commodity_sizing
             sizing["risk_usdt"] *= _commodity_sizing
 
+        # FIX sistema dual base+premium — 2026-04-07
+        # Base (tier=base) = risk_factor 1.0, Premium (tier=premium) = 1.5x
+        # Anti-leakage: verify Filtro A before applying premium
+        _risk_factor = float(scanner_row.get("risk_factor", 1.0))
+        _sigma_check = float(scanner_row.get("sigma_norm", 0.0))
+        _dur_check   = int(scanner_row.get("shock_duration", 99))
+        if _risk_factor > 1.0 and (_sigma_check < 1.33 or _dur_check > 2):
+            _risk_factor = 1.0  # anti-leakage: premium requires Filtro A
+        if _risk_factor != 1.0:
+            sizing["qty"]       *= _risk_factor
+            sizing["usdt"]      *= _risk_factor
+            sizing["risk_usdt"] *= _risk_factor
+
         if sizing["qty"] <= 0:
             return self._reject(
                 "Commodity: Qty=0 — SL demasiado cercano al precio")

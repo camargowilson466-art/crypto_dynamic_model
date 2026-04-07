@@ -26,7 +26,34 @@ COLUMNS = [
     # Extended columns — appended after legacy fields to avoid header shift
     "fees_usdt",      "leverage",
     "signal_price",   "max_price_seen", "min_price_seen","quality_score",
+    # FIX ODE — 2026-04-03: G* energy metrics
+    "ode_G_star",     "ode_sizing",     "ode_C0",        "ode_sigma",    "ode_R0",
+    # FIX EWS — 2026-04-03: Early Warning Signals de bifurcación
+    "ews_Phi",        "ews_AR1",        "ews_VarRatio",  "ews_Skewness", "ews_signal",
+    # FIX bar timestamp — 2026-04-05: hora UTC de la vela (no wall-clock)
+    "bar_utc_hour",
+    # FIX sistema hibrido — 2026-04-07: trazabilidad pullback vs breakout
+    "signal_id",        # UUID5 reproducible por senal Heston
+    "system_type",      # "pullback" | "breakout" | ""
+    "entry_type",       # "market" | "stop_limit" | ""
+    "skew",             # asimetria de la vela del shock
+    "activation_delay", # velas hasta activacion del stop (breakout only)
+    "risk_factor",      # 1.0 base | 1.5 premium
+    # FIX sistema dual base+premium — 2026-04-07
+    "tier",             # "base" | "premium"
+    "quality_score",    # 0-3 score de calidad del shock
+    "shock_duration",   # velas consecutivas subiendo antes del shock
+    "upper_wick",       # (high - max(open,close)) / (high - low)
 ]
+
+
+def _get_current_phase() -> str:
+    """FIX market_phase — 2026-04-03: lee el global de momentum_scanner sin importar al nivel de módulo."""
+    try:
+        from scanner.momentum_scanner import _current_market_phase
+        return _current_market_phase
+    except Exception:
+        return ""
 
 
 class TradeLogger:
@@ -97,7 +124,7 @@ class TradeLogger:
             "tp2_hit"           : trade.tp2_hit,
             "vol_regime"        : trade.vol_regime,
             "category"          : trade.category,
-            "market_phase"      : "",
+            "market_phase"      : _get_current_phase(),  # FIX market_phase — 2026-04-03
             "daily_loss_pct"    : 0.0,
             "drawdown_pct"      : 0.0,
             "consecutive_losses": 0,
@@ -107,6 +134,32 @@ class TradeLogger:
             "max_price_seen"    : getattr(trade, "max_price_seen", ""),
             "min_price_seen"    : getattr(trade, "min_price_seen", ""),
             "quality_score"     : getattr(trade, "quality_score", ""),
+            # FIX ODE log — 2026-04-03
+            "ode_G_star"        : getattr(trade, "ode_G_star",  0.0),
+            "ode_sizing"        : getattr(trade, "ode_sizing",  1.0),
+            "ode_C0"            : getattr(trade, "ode_C0",      0.0),
+            "ode_sigma"         : getattr(trade, "ode_sigma",   1.0),
+            "ode_R0"            : getattr(trade, "ode_R0",      0.5),
+            # FIX EWS log — 2026-04-03
+            "ews_Phi"           : getattr(trade, "ews_Phi",      0.0),
+            "ews_AR1"           : getattr(trade, "ews_AR1",      0.0),
+            "ews_VarRatio"      : getattr(trade, "ews_VarRatio", 1.0),
+            "ews_Skewness"      : getattr(trade, "ews_Skewness", 0.0),
+            "ews_signal"        : getattr(trade, "ews_signal",   "NEUTRAL"),
+            # FIX bar timestamp — 2026-04-05
+            "bar_utc_hour"      : getattr(trade, "bar_utc_hour", -1),
+            # FIX sistema hibrido — 2026-04-07
+            "signal_id"         : getattr(trade, "signal_id",        ""),
+            "system_type"       : getattr(trade, "system_type",      ""),
+            "entry_type"        : getattr(trade, "entry_type",       ""),
+            "skew"              : getattr(trade, "skew",             ""),
+            "activation_delay"  : getattr(trade, "activation_delay", ""),
+            "risk_factor"       : getattr(trade, "risk_factor",      1.0),
+            # FIX sistema dual base+premium — 2026-04-07
+            "tier"              : getattr(trade, "tier",             ""),
+            "quality_score"     : getattr(trade, "quality_score",    ""),
+            "shock_duration"    : getattr(trade, "shock_duration_val", ""),
+            "upper_wick"        : getattr(trade, "upper_wick_val",   ""),
         }
         with self._write_lock:
             with open(self.path, "a", newline="", encoding="utf-8") as f:
@@ -212,6 +265,32 @@ class TradeLogger:
             "max_price_seen"    : getattr(t, "max_price_seen", ""),
             "min_price_seen"    : getattr(t, "min_price_seen", ""),
             "quality_score"     : getattr(t, "quality_score", ""),
+            # FIX ODE log — 2026-04-03
+            "ode_G_star"        : getattr(t, "ode_G_star",  0.0),
+            "ode_sizing"        : getattr(t, "ode_sizing",  1.0),
+            "ode_C0"            : getattr(t, "ode_C0",      0.0),
+            "ode_sigma"         : getattr(t, "ode_sigma",   1.0),
+            "ode_R0"            : getattr(t, "ode_R0",      0.5),
+            # FIX EWS log — 2026-04-03
+            "ews_Phi"           : getattr(t, "ews_Phi",      0.0),
+            "ews_AR1"           : getattr(t, "ews_AR1",      0.0),
+            "ews_VarRatio"      : getattr(t, "ews_VarRatio", 1.0),
+            "ews_Skewness"      : getattr(t, "ews_Skewness", 0.0),
+            "ews_signal"        : getattr(t, "ews_signal",   "NEUTRAL"),
+            # FIX bar timestamp — 2026-04-05
+            "bar_utc_hour"      : getattr(t, "bar_utc_hour", -1),
+            # FIX sistema hibrido — 2026-04-07
+            "signal_id"         : getattr(t, "signal_id",        ""),
+            "system_type"       : getattr(t, "system_type",      ""),
+            "entry_type"        : getattr(t, "entry_type",       ""),
+            "skew"              : getattr(t, "skew",             ""),
+            "activation_delay"  : getattr(t, "activation_delay", ""),
+            "risk_factor"       : getattr(t, "risk_factor",      1.0),
+            # FIX sistema dual base+premium — 2026-04-07
+            "tier"              : getattr(t, "tier",             ""),
+            "quality_score"     : getattr(t, "quality_score",    ""),
+            "shock_duration"    : getattr(t, "shock_duration_val", ""),
+            "upper_wick"        : getattr(t, "upper_wick_val",   ""),
         }
         with self._write_lock:
             with open(self.path, "a", newline="", encoding="utf-8") as f:
