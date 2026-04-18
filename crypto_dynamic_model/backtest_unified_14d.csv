@@ -1,0 +1,5 @@
+symbol,event_type,move_pct,duration_h,bot1_signal,bot1_score,jens_score,curvature,mom_dir,pd_type,pd_score,pd_phase,pd_confidence,pd_detected,pd_confirmed,unified_direction,unified_approved,reject_reason,entry,sl,tp1,exit,exit_reason,pnl_pct,pnl_usdt,max_profit,max_loss,tp1_hit,tp2_hit,tp3_hit,sl_hit
+VANRY/USDT,HIGH_VOLATILITY,3.06,1,HIGH PROB PUMP,73.0,49.0,1.5008,COLAPSANDO,unknown,0.0,UNKNOWN,0.117,False,False,LONG,False,MomDir COLAPSANDO no valido para LONG,0.0,0.0,0.0,0.0,,0.0,0.0,0.0,0.0,False,False,False,False
+VANRY/USDT,PARABOLIC_PUMP,25.13,6,HIGH PROB PUMP,70.0,25.3,-0.0279,SUBIENDO,unknown,0.0,UNKNOWN,0.112,False,False,LONG,False,BS 40% < 52% para LONG,0.0,0.0,0.0,0.0,,0.0,0.0,0.0,0.0,False,False,False,False
+VANRY/USDT,STORMY,20.47,12,MOMENTUM BUILD,63.0,49.0,-0.2699,BAJANDO,unknown,0.0,UNKNOWN,0.109,False,False,LONG,False,MomDir BAJANDO no valido para LONG,0.0,0.0,0.0,0.0,,0.0,0.0,0.0,0.0,False,False,False,False
+VANRY/USDT,SPIKE,10.63,3,HIGH PROB PUMP,68.0,23.4,-0.0265,ACELERANDO,unknown,0.0,UNKNOWN,0.123,False,False,LONG,False,var24h 9.4% > 8.0% para LONG,0.0,0.0,0.0,0.0,,0.0,0.0,0.0,0.0,False,False,False,False

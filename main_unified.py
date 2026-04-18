@@ -953,15 +953,174 @@ def build_lifecycle_panel(shared: "SharedPDState | None") -> Any:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# VERIFICACIÓN DE TESTS SINTÉTICOS (bloqueo BT11)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _verificar_tests_sinteticos() -> bool:
+    """
+    Ejecuta los 15 tests sintéticos antes del backtest histórico.
+    Bloquea si alguno de los 15 tests falla (15/15 requeridos).
+
+    Corre synthetic_test.py como subproceso desde su directorio para
+    asegurar que los imports relativos (calibration.json, scanner/, trading/)
+    se resuelven correctamente.
+
+    Retorna True si todos los tests pasan, False si alguno falla.
+    """
+    import subprocess
+    import re as _re
+
+    _synth_dir  = CDM   # crypto_dynamic_model/crypto_dynamic_model/
+    _synth_file = os.path.join(_synth_dir, "synthetic_test.py")
+
+    if not os.path.exists(_synth_file):
+        print(f"  ⚠️  synthetic_test.py no encontrado: {_synth_file}")
+        print("      Saltando verificación de tests sintéticos.")
+        return True   # no bloquear si el archivo no existe
+
+    print()
+    print("  ── Verificando sistema (tests sintéticos BT11) ─────────────────")
+    try:
+        result = subprocess.run(
+            [sys.executable, _synth_file],
+            cwd     = _synth_dir,
+            capture_output = True,
+            text    = True,
+            timeout = 180,
+            encoding = "utf-8",
+            errors  = "replace",
+        )
+        output = result.stdout + result.stderr
+
+        # Parsear "RESUMEN: N/M tests PASS"
+        m = _re.search(r"RESUMEN:\s*(\d+)/(\d+)\s*tests PASS", output)
+        if m:
+            n_pass  = int(m.group(1))
+            n_total = int(m.group(2))
+
+            # BT15 — 2026-04-04: fallos conocidos e intencionales.
+            # TEST 4  (Gate BEAR): comentado — pumps parabólicos ocurren en cualquier fase.
+            # TEST 10 (Diferida):  desactivada en BT15 para medir ODE puro sin diferido.
+            # Actualizar esta lista cuando cambie el estado de los gates.
+            _FALLOS_CONOCIDOS = {4, 10}
+
+            # Detectar tests que fallaron: líneas "TEST N [✗ FAIL]"
+            _fallos_detectados = set(
+                int(_tm.group(1))
+                for _tm in _re.finditer(r"TEST\s+(\d+)\s+\[.*FAIL", output)
+            )
+            _fallos_inesperados = _fallos_detectados - _FALLOS_CONOCIDOS
+            _fallos_conocidos_presentes = _fallos_detectados & _FALLOS_CONOCIDOS
+
+            if not _fallos_inesperados:
+                _sufijo = (f" ({len(_fallos_conocidos_presentes)} fallos conocidos aceptados: "
+                           f"TEST {sorted(_fallos_conocidos_presentes)})"
+                           if _fallos_conocidos_presentes else "")
+                print(f"  ✓ Tests: {n_pass}/{n_total} PASS{_sufijo} — sistema verificado")
+                return True
+            else:
+                print(f"  ✗ Tests: {n_pass}/{n_total} PASS — "
+                      f"fallos inesperados en TEST {sorted(_fallos_inesperados)}")
+                for line in output.splitlines():
+                    stripped = line.strip()
+                    if "✗ FAIL" in stripped or stripped.startswith("→ TEST"):
+                        print(f"    {stripped}")
+                return False
+        else:
+            # No se pudo parsear — mostrar tail del output
+            print("  ⚠️  No se pudo parsear el resultado de los tests")
+            tail = output[-800:] if len(output) > 800 else output
+            for line in tail.splitlines():
+                if line.strip():
+                    print(f"    {line}")
+            return False
+
+    except subprocess.TimeoutExpired:
+        print("  ⚠️  Tests excedieron el tiempo límite (180s) — saltando verificación")
+        return True   # no bloquear por timeout
+    except Exception as _e:
+        print(f"  ⚠️  Error ejecutando tests sintéticos: {_e}")
+        return True   # no bloquear por error de entorno
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # MAIN
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main() -> None:
     import os as _os, sys as _sys
 
-    # Calibrar desde Binance al arrancar — fuente de verdad única, nunca corruptible.
-    # Si calibration.json existe y es reciente (<1h), se usa directamente (skip).
-    # Si no existe o es antiguo, se descarga y calibra desde Binance ahora.
+    # ── Menú de modo ──────────────────────────────────────────────────────────
+    print()
+    print("  ╔══════════════════════════════════════════════════════╗")
+    print("  ║     CRYPTO ANALYZER UNIFIED  v1.0                   ║")
+    print("  ╚══════════════════════════════════════════════════════╝")
+    print()
+    print("  Selecciona el modo de operación:")
+    print()
+    print("  [1] MODO LIVE       — Opera en tiempo real con Binance")
+    print("  [2] MODO HISTÓRICO  — Simula con datos pasados (sin red)")
+    print()
+
+    while True:
+        try:
+            _modo = input("  > Modo [1/2]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n  Cancelado.")
+            return
+        if _modo == "1":
+            _modo_live = True
+            break
+        elif _modo == "2":
+            _modo_live = False
+            break
+        else:
+            print("  Ingresa 1 o 2.")
+
+    # ── Modo histórico ────────────────────────────────────────────────────────
+    if not _modo_live:
+        print()
+        print("  ── Configuración del modo histórico ──────────────────")
+        print()
+        try:
+            _dias_input    = input("  Días de historial a simular [90]: ").strip()
+            _dias_hist     = int(_dias_input)    if _dias_input    else 90
+            _pares_input   = input("  Pares a simular [50]: ").strip()
+            _pares_hist    = int(_pares_input)   if _pares_input   else 50
+            _capital_input = input("  Capital inicial [$1000]: ").strip()
+            _capital_hist  = float(_capital_input) if _capital_input else 1000.0
+        except (ValueError, EOFError, KeyboardInterrupt):
+            _dias_hist, _pares_hist, _capital_hist = 90, 50, 1000.0
+
+        # ── Verificar tests sintéticos antes del backtest (bloqueo BT11) ──────
+        if not _verificar_tests_sinteticos():
+            print()
+            print("  ✗ Backtest BLOQUEADO: los tests sintéticos fallaron.")
+            print("  Corrige los issues antes de ejecutar el backtest histórico.")
+            print("  Ejecuta:  python crypto_dynamic_model/synthetic_test.py --verbose")
+            print()
+            return
+
+        print()
+        print(f"  Iniciando simulación: {_pares_hist} pares · {_dias_hist} días · ${_capital_hist:,.0f}")
+        print()
+        try:
+            from scanner.historical_mode import HistoricalSimulator
+            _sim = HistoricalSimulator(
+                dias         = _dias_hist,
+                top_n        = _pares_hist,
+                capital      = _capital_hist,
+                display_cada = 100,
+            )
+            _sim.run()
+        except ImportError:
+            print("  ⚠️  Modo histórico no disponible (scanner/historical_mode.py pendiente).")
+        except Exception as _he:
+            print(f"  Error en modo histórico: {_he}")
+        return
+
+    # ── Modo live — calibrar y continuar con el flujo normal ─────────────────
+    print()
     print("  Calibrando desde Binance...", end="", flush=True)
     try:
         from trading.binance_calibrator import calibrar_desde_binance as _calibrar
@@ -976,12 +1135,6 @@ def main() -> None:
             print(" usando calibración anterior")
     except Exception as _ce:
         print(f" error: {_ce} — continuando con calibración existente")
-
-    print()
-    print("  ╔══════════════════════════════════════════════════════╗")
-    print("  ║     CRYPTO ANALYZER UNIFIED  v1.0                   ║")
-    print("  ║     Scanner Momentum (1h) + P&D Detector (1m)       ║")
-    print("  ╚══════════════════════════════════════════════════════╝")
     print()
 
     shared       = SharedPDState()

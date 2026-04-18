@@ -1,0 +1,6092 @@
+{
+  "VANRY": {
+    "symbol": "VANRY",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4775,
+      "jens_score": 31.16,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.8176,
+      "avg_return": 0.0452,
+      "std_return": 1.1321,
+      "max_drawdown": 19.59,
+      "vol_spike_ratio": 317.49,
+      "pump_events": 11,
+      "dump_events": 5,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.04,
+      "atr": 8.029e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T02:17:49.807631+00:00"
+  },
+  "MBOX": {
+    "symbol": "MBOX",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 3.2474,
+      "jens_score": 47.96,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.6103,
+      "avg_return": 0.0206,
+      "std_return": 1.0383,
+      "max_drawdown": 23.81,
+      "vol_spike_ratio": 96.86,
+      "pump_events": 14,
+      "dump_events": 7,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.02,
+      "atr": 0.00015,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T02:17:49.815051+00:00"
+  },
+  "BTC": {
+    "symbol": "BTC",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6496,
+      "jens_score": 46.95,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1173,
+      "avg_return": 0.0046,
+      "std_return": 0.2429,
+      "max_drawdown": 6.83,
+      "vol_spike_ratio": 20.51,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.019,
+      "atr": 202.27142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T02:17:49.830290+00:00"
+  },
+  "1000BONK:": {
+    "symbol": "1000BONK/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4018,
+      "jens_score": 51.13,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3157,
+      "avg_return": 0.0072,
+      "std_return": 0.5041,
+      "max_drawdown": 16.12,
+      "vol_spike_ratio": 10.94,
+      "pump_events": 1,
+      "dump_events": 1,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.014,
+      "atr": 3.021e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.742462+00:00"
+  },
+  "1000PEPE:": {
+    "symbol": "1000PEPE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.9006,
+      "jens_score": 48.29,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6027,
+      "avg_return": 0.0107,
+      "std_return": 0.4535,
+      "max_drawdown": 16.25,
+      "vol_spike_ratio": 10.42,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.024,
+      "atr": 1.403e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.774650+00:00"
+  },
+  "1000SHIB:": {
+    "symbol": "1000SHIB/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2546,
+      "jens_score": 48.43,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6285,
+      "avg_return": 0.0036,
+      "std_return": 0.3317,
+      "max_drawdown": 10.45,
+      "vol_spike_ratio": 16.59,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.011,
+      "atr": 1.864e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.804100+00:00"
+  },
+  "42:": {
+    "symbol": "42/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.830950+00:00"
+  },
+  "A2Z:": {
+    "symbol": "A2Z/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -3.0551,
+      "jens_score": 11.95,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.8653,
+      "avg_return": -0.0723,
+      "std_return": 1.1406,
+      "max_drawdown": 45.82,
+      "vol_spike_ratio": 185.6,
+      "pump_events": 1,
+      "dump_events": 7,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.063,
+      "atr": 6.89e-06,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.862014+00:00"
+  },
+  "AAVE:": {
+    "symbol": "AAVE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0907,
+      "jens_score": 39.1,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.1222,
+      "avg_return": 0.0074,
+      "std_return": 0.3808,
+      "max_drawdown": 9.13,
+      "vol_spike_ratio": 7.98,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.02,
+      "atr": 0.49571429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.896541+00:00"
+  },
+  "ADA:": {
+    "symbol": "ADA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5235,
+      "jens_score": 41.56,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2601,
+      "avg_return": 0.0086,
+      "std_return": 0.353,
+      "max_drawdown": 8.23,
+      "vol_spike_ratio": 15.86,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.024,
+      "atr": 0.00096429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.924639+00:00"
+  },
+  "AGIX:": {
+    "symbol": "AGIX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:56.960857+00:00"
+  },
+  "AIN:": {
+    "symbol": "AIN/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.4494,
+      "jens_score": 54.5,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.8139,
+      "avg_return": 0.0692,
+      "std_return": 1.3314,
+      "max_drawdown": 25.79,
+      "vol_spike_ratio": 83.05,
+      "pump_events": 13,
+      "dump_events": 8,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.052,
+      "atr": 0.0011,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.001554+00:00"
+  },
+  "AKT:": {
+    "symbol": "AKT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5557,
+      "jens_score": 23.09,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -7.4019,
+      "avg_return": 0.0343,
+      "std_return": 0.8271,
+      "max_drawdown": 10.86,
+      "vol_spike_ratio": 53.03,
+      "pump_events": 6,
+      "dump_events": 3,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.041,
+      "atr": 0.00700714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.036329+00:00"
+  },
+  "ALGO:": {
+    "symbol": "ALGO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.2887,
+      "jens_score": 17.06,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0082,
+      "std_return": 0.3415,
+      "max_drawdown": 8.59,
+      "vol_spike_ratio": 9.64,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.024,
+      "atr": 0.0003,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.068761+00:00"
+  },
+  "ALPACA:": {
+    "symbol": "ALPACA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.105960+00:00"
+  },
+  "ALPHA:": {
+    "symbol": "ALPHA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.139028+00:00"
+  },
+  "AMB:": {
+    "symbol": "AMB/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.166619+00:00"
+  },
+  "ANIME:": {
+    "symbol": "ANIME/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.181,
+      "jens_score": 42.93,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1391,
+      "avg_return": 0.0188,
+      "std_return": 0.8746,
+      "max_drawdown": 29.31,
+      "vol_spike_ratio": 567.4,
+      "pump_events": 8,
+      "dump_events": 4,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.021,
+      "atr": 2.443e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.196307+00:00"
+  },
+  "ANKR:": {
+    "symbol": "ANKR/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -2.4083,
+      "jens_score": 23.57,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.3778,
+      "avg_return": 0.0224,
+      "std_return": 0.8182,
+      "max_drawdown": 16.46,
+      "vol_spike_ratio": 396.68,
+      "pump_events": 2,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.027,
+      "atr": 7.264e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.223577+00:00"
+  },
+  "APR:": {
+    "symbol": "APR/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.3757,
+      "jens_score": 25.4,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1726,
+      "avg_return": 0.0809,
+      "std_return": 1.5657,
+      "max_drawdown": 29.92,
+      "vol_spike_ratio": 45.45,
+      "pump_events": 16,
+      "dump_events": 10,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.052,
+      "atr": 0.00141643,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.252783+00:00"
+  },
+  "APT:": {
+    "symbol": "APT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.7948,
+      "jens_score": 44.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.5045,
+      "avg_return": 0.0071,
+      "std_return": 0.3991,
+      "max_drawdown": 7.98,
+      "vol_spike_ratio": 13.23,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.00678571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.278190+00:00"
+  },
+  "ARB:": {
+    "symbol": "ARB/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.6636,
+      "jens_score": 41.58,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4961,
+      "avg_return": 0.0051,
+      "std_return": 0.3433,
+      "max_drawdown": 9.61,
+      "vol_spike_ratio": 10.86,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.015,
+      "atr": 0.00044286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.306596+00:00"
+  },
+  "ARC:": {
+    "symbol": "ARC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.3673,
+      "jens_score": 59.15,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.2884,
+      "avg_return": -0.0042,
+      "std_return": 0.8728,
+      "max_drawdown": 28.37,
+      "vol_spike_ratio": 29.28,
+      "pump_events": 1,
+      "dump_events": 2,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.005,
+      "atr": 0.00045357,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.337009+00:00"
+  },
+  "ARIA:": {
+    "symbol": "ARIA/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.654,
+      "jens_score": 24.16,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.2004,
+      "avg_return": 0.0254,
+      "std_return": 1.4065,
+      "max_drawdown": 21.05,
+      "vol_spike_ratio": 57.54,
+      "pump_events": 14,
+      "dump_events": 8,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.00142214,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.365712+00:00"
+  },
+  "ASTER:": {
+    "symbol": "ASTER/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0699,
+      "jens_score": 17.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.7793,
+      "avg_return": 0.0007,
+      "std_return": 0.3936,
+      "max_drawdown": 13.24,
+      "vol_spike_ratio": 36.44,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.002,
+      "atr": 0.00333571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.391781+00:00"
+  },
+  "ATH:": {
+    "symbol": "ATH/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6113,
+      "jens_score": 24.93,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.9621,
+      "avg_return": 0.0187,
+      "std_return": 0.6022,
+      "max_drawdown": 10.83,
+      "vol_spike_ratio": 42.01,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.031,
+      "atr": 5.586e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.419887+00:00"
+  },
+  "ATOM:": {
+    "symbol": "ATOM/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 2.2233,
+      "jens_score": 42.92,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.8545,
+      "avg_return": 0.0075,
+      "std_return": 0.2657,
+      "max_drawdown": 7.31,
+      "vol_spike_ratio": 9.8,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.028,
+      "atr": 0.00664286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.444401+00:00"
+  },
+  "AUCTION:": {
+    "symbol": "AUCTION/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4562,
+      "jens_score": 35.91,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.1188,
+      "avg_return": 0.0057,
+      "std_return": 0.4829,
+      "max_drawdown": 13.05,
+      "vol_spike_ratio": 115.61,
+      "pump_events": 2,
+      "dump_events": 1,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.012,
+      "atr": 0.01942857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.472584+00:00"
+  },
+  "AVAX:": {
+    "symbol": "AVAX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.0768,
+      "jens_score": 40.6,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6883,
+      "avg_return": 0.0022,
+      "std_return": 0.3308,
+      "max_drawdown": 9.74,
+      "vol_spike_ratio": 17.04,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.007,
+      "atr": 0.03628571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.499305+00:00"
+  },
+  "AXS:": {
+    "symbol": "AXS/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.8857,
+      "jens_score": 21.9,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.0085,
+      "avg_return": 0.0071,
+      "std_return": 0.5051,
+      "max_drawdown": 9.24,
+      "vol_spike_ratio": 40.47,
+      "pump_events": 2,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.014,
+      "atr": 0.00678571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.526193+00:00"
+  },
+  "BAKE:": {
+    "symbol": "BAKE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.552254+00:00"
+  },
+  "BAN:": {
+    "symbol": "BAN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.1085,
+      "jens_score": 14.23,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.0674,
+      "avg_return": -0.0799,
+      "std_return": 1.5919,
+      "max_drawdown": 65.72,
+      "vol_spike_ratio": 338.36,
+      "pump_events": 13,
+      "dump_events": 28,
+      "pump_dump_pairs": 7,
+      "trend_strength": 0.05,
+      "atr": 0.00212714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:57.585163+00:00"
+  },
+  "BANANA:": {
+    "symbol": "BANANA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2248,
+      "jens_score": 48.54,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4379,
+      "avg_return": -0.0123,
+      "std_return": 0.5204,
+      "max_drawdown": 15.07,
+      "vol_spike_ratio": 76.41,
+      "pump_events": 1,
+      "dump_events": 2,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.024,
+      "atr": 0.01942857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.614688+00:00"
+  },
+  "BANANAS31:": {
+    "symbol": "BANANAS31/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.1241,
+      "jens_score": 14.37,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.6433,
+      "avg_return": 0.0449,
+      "std_return": 1.1619,
+      "max_drawdown": 21.74,
+      "vol_spike_ratio": 66.34,
+      "pump_events": 8,
+      "dump_events": 5,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.039,
+      "atr": 8.657e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.644889+00:00"
+  },
+  "BARD:": {
+    "symbol": "BARD/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -1.0128,
+      "jens_score": 62.55,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 5.0141,
+      "avg_return": -0.052,
+      "std_return": 1.4472,
+      "max_drawdown": 55.54,
+      "vol_spike_ratio": 386.58,
+      "pump_events": 8,
+      "dump_events": 12,
+      "pump_dump_pairs": 4,
+      "trend_strength": 0.036,
+      "atr": 0.01922143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:57.671440+00:00"
+  },
+  "BCH:": {
+    "symbol": "BCH/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.0186,
+      "jens_score": 42.07,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3038,
+      "avg_return": 0.0029,
+      "std_return": 0.2395,
+      "max_drawdown": 7.42,
+      "vol_spike_ratio": 52.61,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.012,
+      "atr": 1.34142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.698581+00:00"
+  },
+  "BDXN:": {
+    "symbol": "BDXN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 28.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": -0.0323,
+      "std_return": 1.6196,
+      "max_drawdown": 45.88,
+      "vol_spike_ratio": 533.86,
+      "pump_events": 11,
+      "dump_events": 16,
+      "pump_dump_pairs": 5,
+      "trend_strength": 0.02,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:57.727256+00:00"
+  },
+  "BEAT:": {
+    "symbol": "BEAT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.6956,
+      "jens_score": 26.74,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.4272,
+      "avg_return": 0.0498,
+      "std_return": 1.2149,
+      "max_drawdown": 15.47,
+      "vol_spike_ratio": 25.2,
+      "pump_events": 11,
+      "dump_events": 10,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.041,
+      "atr": 0.00784286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.755818+00:00"
+  },
+  "BERA:": {
+    "symbol": "BERA/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.39,
+      "jens_score": 18.7,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.8656,
+      "avg_return": 0.002,
+      "std_return": 0.5605,
+      "max_drawdown": 18.92,
+      "vol_spike_ratio": 23.37,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.004,
+      "atr": 0.00347143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.791420+00:00"
+  },
+  "BLZ:": {
+    "symbol": "BLZ/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.822713+00:00"
+  },
+  "BNB:": {
+    "symbol": "BNB/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.886,
+      "jens_score": 43.24,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4131,
+      "avg_return": 0.0031,
+      "std_return": 0.2137,
+      "max_drawdown": 5.89,
+      "vol_spike_ratio": 10.73,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.015,
+      "atr": 1.38071429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.854997+00:00"
+  },
+  "BNX:": {
+    "symbol": "BNX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.880178+00:00"
+  },
+  "BSW:": {
+    "symbol": "BSW/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:57.908422+00:00"
+  },
+  "BTC:": {
+    "symbol": "BTC/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6496,
+      "jens_score": 46.95,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1173,
+      "avg_return": 0.0046,
+      "std_return": 0.2429,
+      "max_drawdown": 6.83,
+      "vol_spike_ratio": 20.51,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.019,
+      "atr": 202.27142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.937201+00:00"
+  },
+  "BTC:-260327": {
+    "symbol": "BTC/USDT:USDT-260327",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6496,
+      "jens_score": 46.95,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1173,
+      "avg_return": 0.0046,
+      "std_return": 0.2429,
+      "max_drawdown": 6.83,
+      "vol_spike_ratio": 20.51,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.019,
+      "atr": 202.27142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.966342+00:00"
+  },
+  "BTC:-260626": {
+    "symbol": "BTC/USDT:USDT-260626",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6496,
+      "jens_score": 46.95,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.1173,
+      "avg_return": 0.0046,
+      "std_return": 0.2429,
+      "max_drawdown": 6.83,
+      "vol_spike_ratio": 20.51,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.019,
+      "atr": 202.27142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:57.992861+00:00"
+  },
+  "C:": {
+    "symbol": "C/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -0.0493,
+      "jens_score": 51.5,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -7.002,
+      "avg_return": 0.0311,
+      "std_return": 1.5412,
+      "max_drawdown": 49.65,
+      "vol_spike_ratio": 106.29,
+      "pump_events": 15,
+      "dump_events": 15,
+      "pump_dump_pairs": 8,
+      "trend_strength": 0.02,
+      "atr": 0.00121857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:58.023336+00:00"
+  },
+  "CFG:": {
+    "symbol": "CFG/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -1.1655,
+      "jens_score": 51.76,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.0678,
+      "avg_return": -0.153,
+      "std_return": 1.8679,
+      "max_drawdown": 43.44,
+      "vol_spike_ratio": 15.6,
+      "pump_events": 5,
+      "dump_events": 12,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.082,
+      "atr": 0.00207857,
+      "candles_used": 236
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:58.044112+00:00"
+  },
+  "CFX:": {
+    "symbol": "CFX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5508,
+      "jens_score": 29.7,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.6431,
+      "avg_return": 0.0276,
+      "std_return": 0.5247,
+      "max_drawdown": 10.87,
+      "vol_spike_ratio": 64.64,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.053,
+      "atr": 0.00030714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.074205+00:00"
+  },
+  "CHESS:": {
+    "symbol": "CHESS/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.101969+00:00"
+  },
+  "CHR:": {
+    "symbol": "CHR/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0501,
+      "jens_score": 27.74,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.2346,
+      "avg_return": 0.0094,
+      "std_return": 0.8176,
+      "max_drawdown": 17.53,
+      "vol_spike_ratio": 105.9,
+      "pump_events": 3,
+      "dump_events": 5,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.012,
+      "atr": 0.00017857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.128794+00:00"
+  },
+  "COIN:": {
+    "symbol": "COIN/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5482,
+      "jens_score": 36.68,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.243,
+      "avg_return": 0.0062,
+      "std_return": 0.3538,
+      "max_drawdown": 6.52,
+      "vol_spike_ratio": 37.68,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.57285714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.158762+00:00"
+  },
+  "COLLECT:": {
+    "symbol": "COLLECT/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.3867,
+      "jens_score": 49.6,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.8206,
+      "avg_return": 0.0096,
+      "std_return": 1.6651,
+      "max_drawdown": 32.84,
+      "vol_spike_ratio": 11.33,
+      "pump_events": 17,
+      "dump_events": 26,
+      "pump_dump_pairs": 7,
+      "trend_strength": 0.006,
+      "atr": 0.00079286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:58.188571+00:00"
+  },
+  "COMBO:": {
+    "symbol": "COMBO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.216397+00:00"
+  },
+  "COS:": {
+    "symbol": "COS/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 1.0542,
+      "jens_score": 21.46,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 3.5368,
+      "avg_return": 0.0853,
+      "std_return": 1.9041,
+      "max_drawdown": 45.4,
+      "vol_spike_ratio": 86.89,
+      "pump_events": 33,
+      "dump_events": 15,
+      "pump_dump_pairs": 11,
+      "trend_strength": 0.045,
+      "atr": 4.914e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:58.259933+00:00"
+  },
+  "CRCL:": {
+    "symbol": "CRCL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5617,
+      "jens_score": 31.66,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.1821,
+      "avg_return": 0.0147,
+      "std_return": 0.4201,
+      "max_drawdown": 8.15,
+      "vol_spike_ratio": 39.98,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.035,
+      "atr": 0.63,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.303174+00:00"
+  },
+  "CRV:": {
+    "symbol": "CRV/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2819,
+      "jens_score": 24.07,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.4202,
+      "avg_return": 0.0024,
+      "std_return": 0.4886,
+      "max_drawdown": 9.31,
+      "vol_spike_ratio": 7.01,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.005,
+      "atr": 0.00185714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.333088+00:00"
+  },
+  "DASH:": {
+    "symbol": "DASH/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.1775,
+      "jens_score": 36.19,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.7112,
+      "avg_return": 0.0043,
+      "std_return": 0.4213,
+      "max_drawdown": 12.84,
+      "vol_spike_ratio": 17.29,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.01,
+      "atr": 0.13785714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.363391+00:00"
+  },
+  "DEGO:": {
+    "symbol": "DEGO/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -0.2881,
+      "jens_score": 36.3,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -4.2774,
+      "avg_return": 0.1098,
+      "std_return": 2.3317,
+      "max_drawdown": 38.31,
+      "vol_spike_ratio": 30.99,
+      "pump_events": 47,
+      "dump_events": 32,
+      "pump_dump_pairs": 14,
+      "trend_strength": 0.047,
+      "atr": 0.03625,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:58.392913+00:00"
+  },
+  "DENT:": {
+    "symbol": "DENT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.4818,
+      "jens_score": 54.0,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.8863,
+      "avg_return": 0.0052,
+      "std_return": 0.8929,
+      "max_drawdown": 21.25,
+      "vol_spike_ratio": 45.74,
+      "pump_events": 6,
+      "dump_events": 3,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.006,
+      "atr": 4e-06,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.423791+00:00"
+  },
+  "DGB:": {
+    "symbol": "DGB/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.455036+00:00"
+  },
+  "DOGE:": {
+    "symbol": "DOGE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.2232,
+      "jens_score": 50.12,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4243,
+      "avg_return": 0.0051,
+      "std_return": 0.3653,
+      "max_drawdown": 10.35,
+      "vol_spike_ratio": 10.34,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.014,
+      "atr": 0.00031786,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.487310+00:00"
+  },
+  "DOT:": {
+    "symbol": "DOT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.9368,
+      "jens_score": 43.65,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.5767,
+      "avg_return": 0.0055,
+      "std_return": 0.3783,
+      "max_drawdown": 9.63,
+      "vol_spike_ratio": 10.1,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.015,
+      "atr": 0.00721429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.514486+00:00"
+  },
+  "EIGEN:": {
+    "symbol": "EIGEN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.5922,
+      "jens_score": 32.5,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -3.299,
+      "avg_return": 0.014,
+      "std_return": 0.599,
+      "max_drawdown": 16.52,
+      "vol_spike_ratio": 31.91,
+      "pump_events": 1,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.023,
+      "atr": 0.00116429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.553171+00:00"
+  },
+  "ENA:": {
+    "symbol": "ENA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.7745,
+      "jens_score": 20.91,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5581,
+      "avg_return": 0.0082,
+      "std_return": 0.3983,
+      "max_drawdown": 10.91,
+      "vol_spike_ratio": 6.6,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.021,
+      "atr": 0.00045714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.590533+00:00"
+  },
+  "ENJ:": {
+    "symbol": "ENJ/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.9492,
+      "jens_score": 45.24,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 6.6154,
+      "avg_return": 0.0361,
+      "std_return": 0.834,
+      "max_drawdown": 21.23,
+      "vol_spike_ratio": 1233.39,
+      "pump_events": 8,
+      "dump_events": 6,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.043,
+      "atr": 0.00058143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.623087+00:00"
+  },
+  "ENSO:": {
+    "symbol": "ENSO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.559,
+      "jens_score": 19.68,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.9527,
+      "avg_return": 0.012,
+      "std_return": 0.6667,
+      "max_drawdown": 23.53,
+      "vol_spike_ratio": 24.19,
+      "pump_events": 4,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.00695714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.656656+00:00"
+  },
+  "EPT:": {
+    "symbol": "EPT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.688031+00:00"
+  },
+  "ETC:": {
+    "symbol": "ETC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.972,
+      "jens_score": 42.59,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2388,
+      "avg_return": 0.0048,
+      "std_return": 0.3133,
+      "max_drawdown": 9.18,
+      "vol_spike_ratio": 11.57,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.015,
+      "atr": 0.02685714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.723228+00:00"
+  },
+  "ETH:": {
+    "symbol": "ETH/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.5765,
+      "jens_score": 44.64,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2175,
+      "avg_return": 0.0127,
+      "std_return": 0.3324,
+      "max_drawdown": 8.63,
+      "vol_spike_ratio": 17.58,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.038,
+      "atr": 10.075,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.755549+00:00"
+  },
+  "ETH:-260327": {
+    "symbol": "ETH/USDT:USDT-260327",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.5765,
+      "jens_score": 44.64,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2175,
+      "avg_return": 0.0127,
+      "std_return": 0.3324,
+      "max_drawdown": 8.63,
+      "vol_spike_ratio": 17.58,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.038,
+      "atr": 10.075,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.791355+00:00"
+  },
+  "EWY:": {
+    "symbol": "EWY/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.5957,
+      "jens_score": 35.85,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.6105,
+      "avg_return": -0.0022,
+      "std_return": 0.3056,
+      "max_drawdown": 6.49,
+      "vol_spike_ratio": 23.43,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.007,
+      "atr": 0.64071429,
+      "candles_used": 234
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.824019+00:00"
+  },
+  "FARTCOIN:": {
+    "symbol": "FARTCOIN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.4642,
+      "jens_score": 49.18,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -11.7213,
+      "avg_return": 0.0474,
+      "std_return": 0.7503,
+      "max_drawdown": 13.93,
+      "vol_spike_ratio": 9.14,
+      "pump_events": 2,
+      "dump_events": 2,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.063,
+      "atr": 0.00388571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:58.866998+00:00"
+  },
+  "FET:": {
+    "symbol": "FET/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.912,
+      "jens_score": 48.8,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.8182,
+      "avg_return": 0.048,
+      "std_return": 0.7903,
+      "max_drawdown": 15.35,
+      "vol_spike_ratio": 19.54,
+      "pump_events": 3,
+      "dump_events": 1,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.061,
+      "atr": 0.00177857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.898818+00:00"
+  },
+  "FIL:": {
+    "symbol": "FIL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.1236,
+      "jens_score": 42.46,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.9827,
+      "avg_return": 0.0054,
+      "std_return": 0.4113,
+      "max_drawdown": 10.11,
+      "vol_spike_ratio": 18.46,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.013,
+      "atr": 0.004,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.936133+00:00"
+  },
+  "FIS:": {
+    "symbol": "FIS/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:58.994248+00:00"
+  },
+  "FLOW:": {
+    "symbol": "FLOW/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.5547,
+      "jens_score": 18.96,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.9673,
+      "avg_return": -0.084,
+      "std_return": 0.7997,
+      "max_drawdown": 49.4,
+      "vol_spike_ratio": 11.61,
+      "pump_events": 2,
+      "dump_events": 3,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.105,
+      "atr": 0.00024214,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.061134+00:00"
+  },
+  "FTM:": {
+    "symbol": "FTM/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.091128+00:00"
+  },
+  "G:": {
+    "symbol": "G/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0928,
+      "jens_score": 44.64,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.5061,
+      "avg_return": 0.0395,
+      "std_return": 1.1709,
+      "max_drawdown": 31.04,
+      "vol_spike_ratio": 951.22,
+      "pump_events": 11,
+      "dump_events": 9,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.034,
+      "atr": 2.429e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.124056+00:00"
+  },
+  "GALA:": {
+    "symbol": "GALA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.6923,
+      "jens_score": 51.14,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.1842,
+      "avg_return": 0.0026,
+      "std_return": 0.4311,
+      "max_drawdown": 9.19,
+      "vol_spike_ratio": 5.91,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.006,
+      "atr": 1.929e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.153327+00:00"
+  },
+  "GIGGLE:": {
+    "symbol": "GIGGLE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5237,
+      "jens_score": 30.64,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.1519,
+      "avg_return": -0.0051,
+      "std_return": 0.4705,
+      "max_drawdown": 12.79,
+      "vol_spike_ratio": 57.35,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.011,
+      "atr": 0.13285714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.186698+00:00"
+  },
+  "GLM:": {
+    "symbol": "GLM/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.0984,
+      "jens_score": 36.17,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0966,
+      "avg_return": 0.0086,
+      "std_return": 0.3904,
+      "max_drawdown": 14.25,
+      "vol_spike_ratio": 216.29,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.00053214,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.222374+00:00"
+  },
+  "GRASS:": {
+    "symbol": "GRASS/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4637,
+      "jens_score": 18.26,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.3582,
+      "avg_return": 0.0072,
+      "std_return": 0.8137,
+      "max_drawdown": 21.81,
+      "vol_spike_ratio": 16.62,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.009,
+      "atr": 0.00513571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.256735+00:00"
+  },
+  "H:": {
+    "symbol": "H/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.3772,
+      "jens_score": 24.83,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.3488,
+      "avg_return": -0.0296,
+      "std_return": 0.5801,
+      "max_drawdown": 29.9,
+      "vol_spike_ratio": 11.78,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.051,
+      "atr": 0.00137,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.290675+00:00"
+  },
+  "HBAR:": {
+    "symbol": "HBAR/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.0174,
+      "jens_score": 43.85,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3174,
+      "avg_return": 0.0036,
+      "std_return": 0.2907,
+      "max_drawdown": 8.4,
+      "vol_spike_ratio": 7.74,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.013,
+      "atr": 0.00024857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.320293+00:00"
+  },
+  "HIFI:": {
+    "symbol": "HIFI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.357779+00:00"
+  },
+  "HOOD:": {
+    "symbol": "HOOD/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.0342,
+      "jens_score": 45.41,
+      "mom_direction": "LATERAL",
+      "mom_accel": -0.0804,
+      "avg_return": -0.006,
+      "std_return": 0.2752,
+      "max_drawdown": 7.51,
+      "vol_spike_ratio": 33.3,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.12785714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.397593+00:00"
+  },
+  "HOOK:": {
+    "symbol": "HOOK/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.2778,
+      "jens_score": 23.05,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.277,
+      "avg_return": -0.0419,
+      "std_return": 1.008,
+      "max_drawdown": 41.17,
+      "vol_spike_ratio": 165.57,
+      "pump_events": 6,
+      "dump_events": 6,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.042,
+      "atr": 0.00031071,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.442952+00:00"
+  },
+  "HOT:": {
+    "symbol": "HOT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4634,
+      "jens_score": 45.07,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6785,
+      "avg_return": 0.0173,
+      "std_return": 0.6128,
+      "max_drawdown": 10.18,
+      "vol_spike_ratio": 97.38,
+      "pump_events": 3,
+      "dump_events": 3,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.028,
+      "atr": 5.57e-06,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.485299+00:00"
+  },
+  "HUMA:": {
+    "symbol": "HUMA/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 1.0283,
+      "jens_score": 56.29,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.8032,
+      "avg_return": -0.0082,
+      "std_return": 1.3863,
+      "max_drawdown": 31.15,
+      "vol_spike_ratio": 28.34,
+      "pump_events": 13,
+      "dump_events": 13,
+      "pump_dump_pairs": 4,
+      "trend_strength": 0.006,
+      "atr": 0.00020529,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:59.520064+00:00"
+  },
+  "HYPE:": {
+    "symbol": "HYPE/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.6044,
+      "jens_score": 31.04,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.2777,
+      "avg_return": 0.0263,
+      "std_return": 0.4833,
+      "max_drawdown": 5.74,
+      "vol_spike_ratio": 30.05,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.054,
+      "atr": 0.31121429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.554113+00:00"
+  },
+  "ICP:": {
+    "symbol": "ICP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.865,
+      "jens_score": 29.46,
+      "mom_direction": "LATERAL",
+      "mom_accel": -0.0,
+      "avg_return": -0.0072,
+      "std_return": 0.4141,
+      "max_drawdown": 8.52,
+      "vol_spike_ratio": 13.34,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.017,
+      "atr": 0.00814286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.591308+00:00"
+  },
+  "INJ:": {
+    "symbol": "INJ/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.8917,
+      "jens_score": 48.97,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.8527,
+      "avg_return": 0.0066,
+      "std_return": 0.286,
+      "max_drawdown": 9.0,
+      "vol_spike_ratio": 8.54,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.023,
+      "atr": 0.00992857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.624745+00:00"
+  },
+  "INTC:": {
+    "symbol": "INTC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5576,
+      "jens_score": 43.24,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.4907,
+      "avg_return": -0.0054,
+      "std_return": 0.3194,
+      "max_drawdown": 10.47,
+      "vol_spike_ratio": 83.52,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.017,
+      "atr": 0.095,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.656787+00:00"
+  },
+  "IP:": {
+    "symbol": "IP/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.7966,
+      "jens_score": 61.37,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.6894,
+      "avg_return": 0.0085,
+      "std_return": 0.459,
+      "max_drawdown": 11.61,
+      "vol_spike_ratio": 42.25,
+      "pump_events": 2,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.00665714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.686006+00:00"
+  },
+  "JUP:": {
+    "symbol": "JUP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.7308,
+      "jens_score": 48.09,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6199,
+      "avg_return": 0.0009,
+      "std_return": 0.4022,
+      "max_drawdown": 9.06,
+      "vol_spike_ratio": 9.14,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.002,
+      "atr": 0.00069286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.720188+00:00"
+  },
+  "KAS:": {
+    "symbol": "KAS/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6912,
+      "jens_score": 51.5,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.2261,
+      "avg_return": 0.039,
+      "std_return": 0.4508,
+      "max_drawdown": 6.3,
+      "vol_spike_ratio": 51.28,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.086,
+      "atr": 0.00034643,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.754239+00:00"
+  },
+  "KAT:": {
+    "symbol": "KAT/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -1.3863,
+      "jens_score": 36.03,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -6.4559,
+      "avg_return": -0.0134,
+      "std_return": 1.3895,
+      "max_drawdown": 39.9,
+      "vol_spike_ratio": 239.25,
+      "pump_events": 12,
+      "dump_events": 15,
+      "pump_dump_pairs": 5,
+      "trend_strength": 0.01,
+      "atr": 0.00030143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:41:59.786516+00:00"
+  },
+  "KEY:": {
+    "symbol": "KEY/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.814535+00:00"
+  },
+  "KITE:": {
+    "symbol": "KITE/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.4928,
+      "jens_score": 18.03,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.8975,
+      "avg_return": -0.0392,
+      "std_return": 0.6393,
+      "max_drawdown": 31.67,
+      "vol_spike_ratio": 8.71,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.061,
+      "atr": 0.00246643,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.844196+00:00"
+  },
+  "LDO:": {
+    "symbol": "LDO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2368,
+      "jens_score": 46.36,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6683,
+      "avg_return": 0.0059,
+      "std_return": 0.3422,
+      "max_drawdown": 9.19,
+      "vol_spike_ratio": 29.68,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.017,
+      "atr": 0.00112143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.873625+00:00"
+  },
+  "LEVER:": {
+    "symbol": "LEVER/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.900567+00:00"
+  },
+  "LIGHT:": {
+    "symbol": "LIGHT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.6151,
+      "jens_score": 30.22,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 3.4994,
+      "avg_return": 0.0238,
+      "std_return": 0.7549,
+      "max_drawdown": 14.74,
+      "vol_spike_ratio": 115.22,
+      "pump_events": 1,
+      "dump_events": 3,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.032,
+      "atr": 0.00215714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:41:59.929002+00:00"
+  },
+  "LINA:": {
+    "symbol": "LINA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.954569+00:00"
+  },
+  "LINK:": {
+    "symbol": "LINK/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.3568,
+      "jens_score": 44.17,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.331,
+      "avg_return": 0.0054,
+      "std_return": 0.3285,
+      "max_drawdown": 9.35,
+      "vol_spike_ratio": 15.82,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.016,
+      "atr": 0.03371429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:41:59.980499+00:00"
+  },
+  "LIT:": {
+    "symbol": "LIT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.6167,
+      "jens_score": 55.06,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 3.7261,
+      "avg_return": 0.0249,
+      "std_return": 0.638,
+      "max_drawdown": 12.75,
+      "vol_spike_ratio": 9.3,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.039,
+      "atr": 0.01335714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.014715+00:00"
+  },
+  "LOKA:": {
+    "symbol": "LOKA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.041909+00:00"
+  },
+  "LOOM:": {
+    "symbol": "LOOM/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.068616+00:00"
+  },
+  "LRC:": {
+    "symbol": "LRC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.9958,
+      "jens_score": 18.6,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5591,
+      "avg_return": -0.0235,
+      "std_return": 0.897,
+      "max_drawdown": 22.95,
+      "vol_spike_ratio": 480.01,
+      "pump_events": 2,
+      "dump_events": 2,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.026,
+      "atr": 0.00020429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.105866+00:00"
+  },
+  "LTC:": {
+    "symbol": "LTC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.1157,
+      "jens_score": 47.28,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.9146,
+      "avg_return": 0.0058,
+      "std_return": 0.2396,
+      "max_drawdown": 6.41,
+      "vol_spike_ratio": 16.97,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.024,
+      "atr": 0.16142857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.135057+00:00"
+  },
+  "LYN:": {
+    "symbol": "LYN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.2974,
+      "jens_score": 68.21,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 7.8212,
+      "avg_return": -0.1685,
+      "std_return": 3.5477,
+      "max_drawdown": 89.07,
+      "vol_spike_ratio": 18.03,
+      "pump_events": 83,
+      "dump_events": 88,
+      "pump_dump_pairs": 35,
+      "trend_strength": 0.047,
+      "atr": 0.00256143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:00.167497+00:00"
+  },
+  "M:": {
+    "symbol": "M/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.573,
+      "jens_score": 59.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -3.1869,
+      "avg_return": 0.0404,
+      "std_return": 0.7796,
+      "max_drawdown": 8.36,
+      "vol_spike_ratio": 42.42,
+      "pump_events": 5,
+      "dump_events": 3,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.052,
+      "atr": 0.03093571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.198938+00:00"
+  },
+  "MANTRA:": {
+    "symbol": "MANTRA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.0761,
+      "jens_score": 43.53,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.103,
+      "avg_return": -0.028,
+      "std_return": 0.436,
+      "max_drawdown": 21.8,
+      "vol_spike_ratio": 12.93,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.064,
+      "atr": 6.429e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.229795+00:00"
+  },
+  "MBOX:": {
+    "symbol": "MBOX/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 3.2474,
+      "jens_score": 47.96,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.6103,
+      "avg_return": 0.0206,
+      "std_return": 1.0383,
+      "max_drawdown": 23.81,
+      "vol_spike_ratio": 96.86,
+      "pump_events": 14,
+      "dump_events": 7,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.02,
+      "atr": 0.00015,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:00.255367+00:00"
+  },
+  "MDT:": {
+    "symbol": "MDT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.286322+00:00"
+  },
+  "MEMEFI:": {
+    "symbol": "MEMEFI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.312578+00:00"
+  },
+  "MKR:": {
+    "symbol": "MKR/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.336725+00:00"
+  },
+  "MON:": {
+    "symbol": "MON/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.3239,
+      "jens_score": 36.99,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.0594,
+      "avg_return": 0.0132,
+      "std_return": 0.4299,
+      "max_drawdown": 9.49,
+      "vol_spike_ratio": 12.06,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.031,
+      "atr": 0.00014857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.371566+00:00"
+  },
+  "MOODENG:": {
+    "symbol": "MOODENG/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2206,
+      "jens_score": 47.7,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2977,
+      "avg_return": 0.011,
+      "std_return": 0.6408,
+      "max_drawdown": 16.22,
+      "vol_spike_ratio": 56.57,
+      "pump_events": 3,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.017,
+      "atr": 0.00026143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.400657+00:00"
+  },
+  "MSTR:": {
+    "symbol": "MSTR/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.3385,
+      "jens_score": 43.31,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3681,
+      "avg_return": 0.0042,
+      "std_return": 0.3331,
+      "max_drawdown": 8.07,
+      "vol_spike_ratio": 38.23,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.013,
+      "atr": 0.38928571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.430938+00:00"
+  },
+  "MYX:": {
+    "symbol": "MYX/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.2199,
+      "jens_score": 29.45,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.3112,
+      "avg_return": 0.0116,
+      "std_return": 1.1202,
+      "max_drawdown": 39.31,
+      "vol_spike_ratio": 41.23,
+      "pump_events": 4,
+      "dump_events": 13,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.01,
+      "atr": 0.00252857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.460673+00:00"
+  },
+  "NEAR:": {
+    "symbol": "NEAR/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -2.0949,
+      "jens_score": 14.79,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0717,
+      "avg_return": 0.0108,
+      "std_return": 0.3935,
+      "max_drawdown": 8.89,
+      "vol_spike_ratio": 6.47,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.027,
+      "atr": 0.0065,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.495671+00:00"
+  },
+  "NEIROETH:": {
+    "symbol": "NEIROETH/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.523153+00:00"
+  },
+  "NIGHT:": {
+    "symbol": "NIGHT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.1702,
+      "jens_score": 50.2,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.7632,
+      "avg_return": -0.0034,
+      "std_return": 0.767,
+      "max_drawdown": 14.59,
+      "vol_spike_ratio": 66.19,
+      "pump_events": 3,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.004,
+      "atr": 0.00018429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.550707+00:00"
+  },
+  "NULS:": {
+    "symbol": "NULS/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.574461+00:00"
+  },
+  "NXPC:": {
+    "symbol": "NXPC/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.4364,
+      "jens_score": 32.24,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3032,
+      "avg_return": 0.012,
+      "std_return": 0.5959,
+      "max_drawdown": 16.58,
+      "vol_spike_ratio": 486.31,
+      "pump_events": 2,
+      "dump_events": 3,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.02,
+      "atr": 0.00148571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.605128+00:00"
+  },
+  "OCEAN:": {
+    "symbol": "OCEAN/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.633308+00:00"
+  },
+  "OGN:": {
+    "symbol": "OGN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.546,
+      "jens_score": 49.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -11.1948,
+      "avg_return": 0.0413,
+      "std_return": 1.5123,
+      "max_drawdown": 28.48,
+      "vol_spike_ratio": 115.41,
+      "pump_events": 10,
+      "dump_events": 6,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.027,
+      "atr": 0.00046429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.661899+00:00"
+  },
+  "OM:": {
+    "symbol": "OM/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.694179+00:00"
+  },
+  "OMNI:": {
+    "symbol": "OMNI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.733878+00:00"
+  },
+  "ONDO:": {
+    "symbol": "ONDO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.3368,
+      "jens_score": 45.36,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.7612,
+      "avg_return": 0.0076,
+      "std_return": 0.342,
+      "max_drawdown": 9.92,
+      "vol_spike_ratio": 10.22,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.00114286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.766875+00:00"
+  },
+  "OP:": {
+    "symbol": "OP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.4366,
+      "jens_score": 21.73,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.034,
+      "avg_return": 0.008,
+      "std_return": 0.3566,
+      "max_drawdown": 9.74,
+      "vol_spike_ratio": 11.24,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.00058571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.807661+00:00"
+  },
+  "OPN:": {
+    "symbol": "OPN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 2.2509,
+      "jens_score": 23.33,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 3.2734,
+      "avg_return": -0.0143,
+      "std_return": 0.8307,
+      "max_drawdown": 28.12,
+      "vol_spike_ratio": 8.78,
+      "pump_events": 1,
+      "dump_events": 5,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.017,
+      "atr": 0.00555714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.842879+00:00"
+  },
+  "PAXG:": {
+    "symbol": "PAXG/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.7212,
+      "jens_score": 30.74,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.5485,
+      "avg_return": -0.01,
+      "std_return": 0.1236,
+      "max_drawdown": 7.53,
+      "vol_spike_ratio": 35.02,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.081,
+      "atr": 10.85428571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:00.875761+00:00"
+  },
+  "PENGU:": {
+    "symbol": "PENGU/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.348,
+      "jens_score": 43.77,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.7132,
+      "avg_return": 0.0114,
+      "std_return": 0.4803,
+      "max_drawdown": 11.49,
+      "vol_spike_ratio": 10.46,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.024,
+      "atr": 4.443e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:00.909207+00:00"
+  },
+  "PIPPIN:": {
+    "symbol": "PIPPIN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 1.6804,
+      "jens_score": 45.53,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 8.5058,
+      "avg_return": -0.1602,
+      "std_return": 1.7533,
+      "max_drawdown": 76.1,
+      "vol_spike_ratio": 97.55,
+      "pump_events": 20,
+      "dump_events": 29,
+      "pump_dump_pairs": 8,
+      "trend_strength": 0.091,
+      "atr": 0.00291,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:00.941500+00:00"
+  },
+  "PIXEL:": {
+    "symbol": "PIXEL/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -2.23,
+      "jens_score": 49.74,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 7.9538,
+      "avg_return": -0.0575,
+      "std_return": 1.8938,
+      "max_drawdown": 50.02,
+      "vol_spike_ratio": 22.24,
+      "pump_events": 27,
+      "dump_events": 31,
+      "pump_dump_pairs": 10,
+      "trend_strength": 0.03,
+      "atr": 0.00021814,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:00.975201+00:00"
+  },
+  "POL:": {
+    "symbol": "POL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.3621,
+      "jens_score": 20.27,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4355,
+      "avg_return": 0.0007,
+      "std_return": 0.2776,
+      "max_drawdown": 5.77,
+      "vol_spike_ratio": 11.06,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.003,
+      "atr": 0.00027286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.007599+00:00"
+  },
+  "POLYX:": {
+    "symbol": "POLYX/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -0.4009,
+      "jens_score": 31.19,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.1126,
+      "avg_return": 0.02,
+      "std_return": 0.8185,
+      "max_drawdown": 22.06,
+      "vol_spike_ratio": 1427.32,
+      "pump_events": 5,
+      "dump_events": 4,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.024,
+      "atr": 0.00024,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:01.040481+00:00"
+  },
+  "PORT3:": {
+    "symbol": "PORT3/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.072301+00:00"
+  },
+  "POWER:": {
+    "symbol": "POWER/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.5794,
+      "jens_score": 29.9,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.4867,
+      "avg_return": -0.0284,
+      "std_return": 0.7354,
+      "max_drawdown": 30.75,
+      "vol_spike_ratio": 18.01,
+      "pump_events": 1,
+      "dump_events": 4,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.039,
+      "atr": 0.00096714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.104516+00:00"
+  },
+  "PUMP:": {
+    "symbol": "PUMP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.1718,
+      "jens_score": 40.34,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2092,
+      "avg_return": 0.0007,
+      "std_return": 0.4858,
+      "max_drawdown": 11.87,
+      "vol_spike_ratio": 20.66,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.001,
+      "atr": 1.157e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.145375+00:00"
+  },
+  "REN:": {
+    "symbol": "REN/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.178456+00:00"
+  },
+  "RENDER:": {
+    "symbol": "RENDER/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5308,
+      "jens_score": 40.04,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.6331,
+      "avg_return": 0.0237,
+      "std_return": 0.6064,
+      "max_drawdown": 14.34,
+      "vol_spike_ratio": 9.69,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.039,
+      "atr": 0.00885714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.214482+00:00"
+  },
+  "REZ:": {
+    "symbol": "REZ/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -0.2968,
+      "jens_score": 61.1,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0912,
+      "avg_return": 0.0237,
+      "std_return": 1.1477,
+      "max_drawdown": 33.55,
+      "vol_spike_ratio": 478.99,
+      "pump_events": 11,
+      "dump_events": 5,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.021,
+      "atr": 0.00012771,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:01.263726+00:00"
+  },
+  "RIVER:": {
+    "symbol": "RIVER/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.528,
+      "jens_score": 22.02,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.2805,
+      "avg_return": 0.0831,
+      "std_return": 1.3013,
+      "max_drawdown": 26.78,
+      "vol_spike_ratio": 9.58,
+      "pump_events": 17,
+      "dump_events": 9,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.064,
+      "atr": 0.53821429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.301977+00:00"
+  },
+  "ROBO:": {
+    "symbol": "ROBO/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.7209,
+      "jens_score": 45.0,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.8425,
+      "avg_return": -0.0465,
+      "std_return": 1.1123,
+      "max_drawdown": 42.39,
+      "vol_spike_ratio": 45.0,
+      "pump_events": 1,
+      "dump_events": 7,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.042,
+      "atr": 0.00029571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.343700+00:00"
+  },
+  "RVV:": {
+    "symbol": "RVV/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.377503+00:00"
+  },
+  "SAHARA:": {
+    "symbol": "SAHARA/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.6699,
+      "jens_score": 44.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5727,
+      "avg_return": 0.0058,
+      "std_return": 0.6622,
+      "max_drawdown": 11.12,
+      "vol_spike_ratio": 41.94,
+      "pump_events": 4,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.009,
+      "atr": 0.00030786,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.408737+00:00"
+  },
+  "SAND:": {
+    "symbol": "SAND/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.352,
+      "jens_score": 41.58,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.8114,
+      "avg_return": 0.0038,
+      "std_return": 0.3268,
+      "max_drawdown": 9.04,
+      "vol_spike_ratio": 9.04,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.012,
+      "atr": 0.00032,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.440012+00:00"
+  },
+  "SEI:": {
+    "symbol": "SEI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.1466,
+      "jens_score": 15.63,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6774,
+      "avg_return": 0.0061,
+      "std_return": 0.3111,
+      "max_drawdown": 8.12,
+      "vol_spike_ratio": 23.99,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.02,
+      "atr": 0.00021357,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.470254+00:00"
+  },
+  "SIGN:": {
+    "symbol": "SIGN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.1465,
+      "jens_score": 54.24,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.7433,
+      "avg_return": -0.0294,
+      "std_return": 0.6625,
+      "max_drawdown": 24.28,
+      "vol_spike_ratio": 55.32,
+      "pump_events": 2,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.044,
+      "atr": 0.00020071,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.504358+00:00"
+  },
+  "SIREN:": {
+    "symbol": "SIREN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -0.6225,
+      "jens_score": 26.0,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.6736,
+      "avg_return": 0.087,
+      "std_return": 1.6448,
+      "max_drawdown": 36.92,
+      "vol_spike_ratio": 17.62,
+      "pump_events": 24,
+      "dump_events": 15,
+      "pump_dump_pairs": 4,
+      "trend_strength": 0.053,
+      "atr": 0.02192643,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:01.532763+00:00"
+  },
+  "SLERF:": {
+    "symbol": "SLERF/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.559924+00:00"
+  },
+  "SNT:": {
+    "symbol": "SNT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.587354+00:00"
+  },
+  "SOL:": {
+    "symbol": "SOL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.9966,
+      "jens_score": 43.77,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.0729,
+      "avg_return": 0.0091,
+      "std_return": 0.3385,
+      "max_drawdown": 8.7,
+      "vol_spike_ratio": 15.96,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.027,
+      "atr": 0.34857143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.623271+00:00"
+  },
+  "SPACE:": {
+    "symbol": "SPACE/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.5116,
+      "jens_score": 39.93,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.4718,
+      "avg_return": 0.0008,
+      "std_return": 0.6964,
+      "max_drawdown": 16.6,
+      "vol_spike_ratio": 21.35,
+      "pump_events": 2,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.001,
+      "atr": 0.00011486,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.655016+00:00"
+  },
+  "STRAX:": {
+    "symbol": "STRAX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.686118+00:00"
+  },
+  "STRK:": {
+    "symbol": "STRK/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.1629,
+      "jens_score": 19.3,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.51,
+      "avg_return": -0.0078,
+      "std_return": 0.3567,
+      "max_drawdown": 14.76,
+      "vol_spike_ratio": 16.15,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.00012,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.718243+00:00"
+  },
+  "SUI:": {
+    "symbol": "SUI/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.4678,
+      "jens_score": 41.35,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5898,
+      "avg_return": 0.0057,
+      "std_return": 0.3638,
+      "max_drawdown": 9.9,
+      "vol_spike_ratio": 9.34,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.016,
+      "atr": 0.00363571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.752001+00:00"
+  },
+  "SXP:": {
+    "symbol": "SXP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.792290+00:00"
+  },
+  "TANSSI:": {
+    "symbol": "TANSSI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.824598+00:00"
+  },
+  "TAO:": {
+    "symbol": "TAO/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.2613,
+      "jens_score": 58.59,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.2048,
+      "avg_return": 0.048,
+      "std_return": 0.6809,
+      "max_drawdown": 12.12,
+      "vol_spike_ratio": 7.55,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.07,
+      "atr": 2.02428571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.855157+00:00"
+  },
+  "THE:": {
+    "symbol": "THE/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.4942,
+      "jens_score": 28.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -5.5782,
+      "avg_return": -0.0531,
+      "std_return": 2.4695,
+      "max_drawdown": 70.59,
+      "vol_spike_ratio": 1943.15,
+      "pump_events": 5,
+      "dump_events": 4,
+      "pump_dump_pairs": 4,
+      "trend_strength": 0.021,
+      "atr": 0.00307143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:01.886552+00:00"
+  },
+  "TIA:": {
+    "symbol": "TIA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.7203,
+      "jens_score": 46.19,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2333,
+      "avg_return": 0.0074,
+      "std_return": 0.4095,
+      "max_drawdown": 11.48,
+      "vol_spike_ratio": 11.95,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.00131429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:01.919848+00:00"
+  },
+  "TON:": {
+    "symbol": "TON/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.9099,
+      "jens_score": 48.12,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6436,
+      "avg_return": 0.0003,
+      "std_return": 0.2198,
+      "max_drawdown": 4.79,
+      "vol_spike_ratio": 13.96,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.001,
+      "atr": 0.00305714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.946614+00:00"
+  },
+  "TRADOOR:": {
+    "symbol": "TRADOOR/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.0964,
+      "jens_score": 15.53,
+      "mom_direction": "SUBIENDO",
+      "mom_accel": 0.487,
+      "avg_return": 0.0372,
+      "std_return": 0.6842,
+      "max_drawdown": 8.36,
+      "vol_spike_ratio": 90.55,
+      "pump_events": 3,
+      "dump_events": 4,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.054,
+      "atr": 0.015,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:01.974384+00:00"
+  },
+  "TRIA:": {
+    "symbol": "TRIA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.0335,
+      "jens_score": 11.25,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.529,
+      "avg_return": 0.0368,
+      "std_return": 1.2731,
+      "max_drawdown": 27.86,
+      "vol_spike_ratio": 19.25,
+      "pump_events": 13,
+      "dump_events": 5,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.029,
+      "atr": 0.00030714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.002560+00:00"
+  },
+  "TROY:": {
+    "symbol": "TROY/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.027417+00:00"
+  },
+  "TRUMP:": {
+    "symbol": "TRUMP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.2475,
+      "jens_score": 45.26,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 1.0918,
+      "avg_return": 0.0295,
+      "std_return": 0.9307,
+      "max_drawdown": 21.5,
+      "vol_spike_ratio": 37.16,
+      "pump_events": 9,
+      "dump_events": 4,
+      "pump_dump_pairs": 1,
+      "trend_strength": 0.032,
+      "atr": 0.013,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.055297+00:00"
+  },
+  "TRX:": {
+    "symbol": "TRX/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2545,
+      "jens_score": 52.01,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0195,
+      "avg_return": 0.0076,
+      "std_return": 0.1153,
+      "max_drawdown": 2.99,
+      "vol_spike_ratio": 15.27,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.066,
+      "atr": 0.00055429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.082873+00:00"
+  },
+  "TSLA:": {
+    "symbol": "TSLA/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.7278,
+      "jens_score": 41.76,
+      "mom_direction": "LATERAL",
+      "mom_accel": -0.023,
+      "avg_return": -0.0022,
+      "std_return": 0.1685,
+      "max_drawdown": 5.53,
+      "vol_spike_ratio": 36.06,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.013,
+      "atr": 0.34642857,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.115127+00:00"
+  },
+  "UNFI:": {
+    "symbol": "UNFI/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.140971+00:00"
+  },
+  "UNI:": {
+    "symbol": "UNI/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.8165,
+      "jens_score": 38.92,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.0461,
+      "avg_return": -0.0062,
+      "std_return": 0.3379,
+      "max_drawdown": 13.61,
+      "vol_spike_ratio": 26.63,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.018,
+      "atr": 0.01571429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.170520+00:00"
+  },
+  "UXLINK:": {
+    "symbol": "UXLINK/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.198721+00:00"
+  },
+  "VANRY:": {
+    "symbol": "VANRY/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.4775,
+      "jens_score": 31.16,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.8176,
+      "avg_return": 0.0452,
+      "std_return": 1.1321,
+      "max_drawdown": 19.59,
+      "vol_spike_ratio": 317.49,
+      "pump_events": 11,
+      "dump_events": 5,
+      "pump_dump_pairs": 2,
+      "trend_strength": 0.04,
+      "atr": 8.029e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.225785+00:00"
+  },
+  "VIDT:": {
+    "symbol": "VIDT/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.254907+00:00"
+  },
+  "VIRTUAL:": {
+    "symbol": "VIRTUAL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5434,
+      "jens_score": 39.74,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.4866,
+      "avg_return": 0.0103,
+      "std_return": 0.458,
+      "max_drawdown": 12.37,
+      "vol_spike_ratio": 12.39,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.023,
+      "atr": 0.00365714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.281944+00:00"
+  },
+  "VOXEL:": {
+    "symbol": "VOXEL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.309781+00:00"
+  },
+  "VVV:": {
+    "symbol": "VVV/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.843,
+      "jens_score": 49.0,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -10.5518,
+      "avg_return": 0.0189,
+      "std_return": 0.8463,
+      "max_drawdown": 27.62,
+      "vol_spike_ratio": 21.32,
+      "pump_events": 5,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.022,
+      "atr": 0.10478571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.335638+00:00"
+  },
+  "W:": {
+    "symbol": "W/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2617,
+      "jens_score": 49.58,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3548,
+      "avg_return": -0.0073,
+      "std_return": 0.5062,
+      "max_drawdown": 15.99,
+      "vol_spike_ratio": 28.78,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.014,
+      "atr": 9e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.367622+00:00"
+  },
+  "WAL:": {
+    "symbol": "WAL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.5199,
+      "jens_score": 41.48,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.3246,
+      "avg_return": 0.0123,
+      "std_return": 0.4267,
+      "max_drawdown": 8.75,
+      "vol_spike_ratio": 427.68,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.029,
+      "atr": 0.00040929,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.401959+00:00"
+  },
+  "WAVES:": {
+    "symbol": "WAVES/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.433783+00:00"
+  },
+  "WIF:": {
+    "symbol": "WIF/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.358,
+      "jens_score": 24.38,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -4.056,
+      "avg_return": 0.014,
+      "std_return": 0.5008,
+      "max_drawdown": 10.19,
+      "vol_spike_ratio": 9.41,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.028,
+      "atr": 0.00136429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.464139+00:00"
+  },
+  "WLD:": {
+    "symbol": "WLD/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.8817,
+      "jens_score": 43.09,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.1426,
+      "avg_return": 0.0059,
+      "std_return": 0.413,
+      "max_drawdown": 11.13,
+      "vol_spike_ratio": 51.5,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.014,
+      "atr": 0.00173571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.496188+00:00"
+  },
+  "WLFI:": {
+    "symbol": "WLFI/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.2074,
+      "jens_score": 27.37,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.7201,
+      "avg_return": -0.0033,
+      "std_return": 0.3412,
+      "max_drawdown": 10.41,
+      "vol_spike_ratio": 48.62,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.01,
+      "atr": 0.00044286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.521806+00:00"
+  },
+  "XAG:": {
+    "symbol": "XAG/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.9849,
+      "jens_score": 42.89,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 2.0316,
+      "avg_return": -0.0169,
+      "std_return": 0.337,
+      "max_drawdown": 13.86,
+      "vol_spike_ratio": 14.39,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.05,
+      "atr": 0.35285714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.552449+00:00"
+  },
+  "XAN:": {
+    "symbol": "XAN/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": -1.5617,
+      "jens_score": 52.19,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -4.2333,
+      "avg_return": 0.0884,
+      "std_return": 1.4332,
+      "max_drawdown": 28.58,
+      "vol_spike_ratio": 111.51,
+      "pump_events": 16,
+      "dump_events": 12,
+      "pump_dump_pairs": 4,
+      "trend_strength": 0.062,
+      "atr": 0.00022136,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:02.583558+00:00"
+  },
+  "XAU:": {
+    "symbol": "XAU/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.7333,
+      "jens_score": 30.48,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.5535,
+      "avg_return": -0.0096,
+      "std_return": 0.1198,
+      "max_drawdown": 7.25,
+      "vol_spike_ratio": 14.61,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.08,
+      "atr": 11.18857143,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.614928+00:00"
+  },
+  "XLM:": {
+    "symbol": "XLM/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.6749,
+      "jens_score": 44.92,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5377,
+      "avg_return": 0.0111,
+      "std_return": 0.3314,
+      "max_drawdown": 8.48,
+      "vol_spike_ratio": 6.87,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.033,
+      "atr": 0.000655,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.642835+00:00"
+  },
+  "XMR:": {
+    "symbol": "XMR/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.654,
+      "jens_score": 20.84,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.9201,
+      "avg_return": -0.0005,
+      "std_return": 0.3562,
+      "max_drawdown": 9.46,
+      "vol_spike_ratio": 7.57,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.001,
+      "atr": 1.93785714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.673851+00:00"
+  },
+  "XPL:": {
+    "symbol": "XPL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.3939,
+      "jens_score": 15.54,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.0253,
+      "avg_return": 0.0145,
+      "std_return": 0.6321,
+      "max_drawdown": 15.83,
+      "vol_spike_ratio": 8.71,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.023,
+      "atr": 0.00075714,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.706182+00:00"
+  },
+  "XPT:": {
+    "symbol": "XPT/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.7589,
+      "jens_score": 37.71,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 0.824,
+      "avg_return": -0.009,
+      "std_return": 0.2819,
+      "max_drawdown": 8.92,
+      "vol_spike_ratio": 19.59,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.032,
+      "atr": 7.76214286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.740710+00:00"
+  },
+  "XRP:": {
+    "symbol": "XRP/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.6554,
+      "jens_score": 44.02,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.5119,
+      "avg_return": 0.0092,
+      "std_return": 0.3115,
+      "max_drawdown": 9.92,
+      "vol_spike_ratio": 16.06,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.03,
+      "atr": 0.00513571,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.778831+00:00"
+  },
+  "YALA:": {
+    "symbol": "YALA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": 0.0,
+      "jens_score": 19.5,
+      "mom_direction": "LATERAL",
+      "mom_accel": 0.0,
+      "avg_return": 0.0,
+      "std_return": 0.0,
+      "max_drawdown": 0.0,
+      "vol_spike_ratio": 1.0,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.0,
+      "atr": 0.0,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.810682+00:00"
+  },
+  "ZAMA:": {
+    "symbol": "ZAMA/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -1.0512,
+      "jens_score": 33.61,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.7522,
+      "avg_return": 0.0221,
+      "std_return": 0.615,
+      "max_drawdown": 15.32,
+      "vol_spike_ratio": 18.7,
+      "pump_events": 0,
+      "dump_events": 1,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.036,
+      "atr": 0.000245,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.849122+00:00"
+  },
+  "ZEC:": {
+    "symbol": "ZEC/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.7026,
+      "jens_score": 24.07,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.7352,
+      "avg_return": 0.0245,
+      "std_return": 0.5917,
+      "max_drawdown": 14.53,
+      "vol_spike_ratio": 10.05,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.041,
+      "atr": 1.77214286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.879765+00:00"
+  },
+  "ZEN:": {
+    "symbol": "ZEN/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.5557,
+      "jens_score": 31.65,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -0.6174,
+      "avg_return": 0.0188,
+      "std_return": 0.5224,
+      "max_drawdown": 13.9,
+      "vol_spike_ratio": 23.1,
+      "pump_events": 1,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.036,
+      "atr": 0.02971429,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.910501+00:00"
+  },
+  "ZIL:": {
+    "symbol": "ZIL/USDT:USDT",
+    "profile": "CHOPPY",
+    "stats": {
+      "curvature": -0.2809,
+      "jens_score": 26.97,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -1.2142,
+      "avg_return": 0.0021,
+      "std_return": 0.3892,
+      "max_drawdown": 10.68,
+      "vol_spike_ratio": 80.4,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.005,
+      "atr": 2.071e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 2.0,
+      "tp1_mult": 2.0,
+      "tp2_mult": 3.5,
+      "tp3_mult": 5.0,
+      "min_jens": 48,
+      "description": "Sin dirección clara, volatilidad baja-media — filtrar más",
+      "max_hold_h": 12
+    },
+    "classified": "2026-03-19T12:42:02.944488+00:00"
+  },
+  "ZRO:": {
+    "symbol": "ZRO/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 0.4653,
+      "jens_score": 18.68,
+      "mom_direction": "BAJANDO",
+      "mom_accel": -0.2434,
+      "avg_return": 0.0082,
+      "std_return": 0.5092,
+      "max_drawdown": 11.25,
+      "vol_spike_ratio": 10.45,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.016,
+      "atr": 0.01504286,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:02.980434+00:00"
+  },
+  "币安人生:": {
+    "symbol": "币安人生/USDT:USDT",
+    "profile": "SHORT_SQUEEZE",
+    "stats": {
+      "curvature": 1.6286,
+      "jens_score": 33.49,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.5383,
+      "avg_return": -0.0101,
+      "std_return": 0.5175,
+      "max_drawdown": 14.68,
+      "vol_spike_ratio": 11.01,
+      "pump_events": 0,
+      "dump_events": 0,
+      "pump_dump_pairs": 0,
+      "trend_strength": 0.02,
+      "atr": 0.00042214,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 1.5,
+      "tp1_mult": 1.5,
+      "tp2_mult": 2.75,
+      "tp3_mult": 4.0,
+      "min_jens": 40,
+      "description": "Squeeze + expansión con volumen explosivo",
+      "max_hold_h": 6
+    },
+    "classified": "2026-03-19T12:42:03.017350+00:00"
+  },
+  "我踏马来了:": {
+    "symbol": "我踏马来了/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.6812,
+      "jens_score": 30.39,
+      "mom_direction": "COLAPSANDO",
+      "mom_accel": -2.2661,
+      "avg_return": 0.0043,
+      "std_return": 1.074,
+      "max_drawdown": 23.79,
+      "vol_spike_ratio": 49.45,
+      "pump_events": 5,
+      "dump_events": 6,
+      "pump_dump_pairs": 3,
+      "trend_strength": 0.004,
+      "atr": 8.871e-05,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:03.051114+00:00"
+  },
+  "龙虾:": {
+    "symbol": "龙虾/USDT:USDT",
+    "profile": "PUMP_AND_DUMP",
+    "stats": {
+      "curvature": 0.7243,
+      "jens_score": 68.04,
+      "mom_direction": "ACELERANDO",
+      "mom_accel": 4.2208,
+      "avg_return": -0.0475,
+      "std_return": 1.8486,
+      "max_drawdown": 57.19,
+      "vol_spike_ratio": 17.05,
+      "pump_events": 25,
+      "dump_events": 39,
+      "pump_dump_pairs": 9,
+      "trend_strength": 0.026,
+      "atr": 0.00021421,
+      "candles_used": 720
+    },
+    "params": {
+      "sl_mult": 0.8,
+      "tp1_mult": 2.5,
+      "tp2_mult": 4.25,
+      "tp3_mult": 6.0,
+      "min_jens": 50,
+      "description": "Pump artificial seguido de dump veloz — alta precaución",
+      "max_hold_h": 4
+    },
+    "classified": "2026-03-19T12:42:03.085795+00:00"
+  }
+}

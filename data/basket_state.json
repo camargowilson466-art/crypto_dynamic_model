@@ -1,0 +1,15 @@
+{
+  "state": "libre",
+  "basket_open_timestamp": null,
+  "peak_pnl": 0.0,
+  "floor_pnl": 0.0,
+  "target": 0.0,
+  "trailing_activado": false,
+  "fees_apertura_acumulados": 0.0,
+  "slippage_apertura_acumulado": 0.0,
+  "capital_desplegado": 0.0,
+  "exposicion_efectiva": 0.0,
+  "ciclos_negativos": 0,
+  "pool_a_pausado_hasta": null,
+  "posiciones": []
+}

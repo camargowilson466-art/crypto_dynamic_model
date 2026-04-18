@@ -88,8 +88,8 @@ BT_SPIKE_MIN        = 10.0    # % en 1-3 velas para SPIKE
 BT_SEMI_PARAB_MIN   =  8.0    # % para SEMI_PARABOLIC
 BT_REVERSAL_MIN     =  8.0    # % caída tras pump para REVERSAL
 BT_LOOKBACK_WINDOW  = 30      # velas de contexto antes del evento
-BT_SLIPPAGE_PCT     = 0.05    # 0.05% slippage simulado
-BT_FEE_PCT          = 0.10    # 0.1% fee Binance Spot (× 2 = entrada+salida)
+BT_SLIPPAGE_PCT     = 0.03    # 0.03% slippage — FIX fees reales 2026-04-04
+BT_FEE_PCT          = 0.04    # 0.04% taker Binance Futures — FIX fees reales 2026-04-04
 
 MOVEMENT_TYPES = {
     "PARABOLIC_PUMP"  : "Subida acelerada +20%+ en pocas horas",

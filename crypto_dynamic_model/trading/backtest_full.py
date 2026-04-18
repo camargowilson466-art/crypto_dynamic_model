@@ -103,6 +103,11 @@ BF_SLIPPAGE_PCT     = 0.05     # slippage simulado (0.05%)
 BF_LOOKBACK         = 100      # velas de contexto para senales (100×15m = 25h warmup)
 BF_MAX_HOLD_CANDLES = 96       # maximo 24h por posicion (96 velas de 15m)
 
+# ── Flag de modo historico (solo se activa con --start-date/--end-date) ──
+# None  = modo normal (asume 15m, comportamiento intacto)
+# "1d"  = modo historico sobre velas diarias, ajusta var_24h lookback y week size
+_HISTORICAL_TF: Optional[str] = None
+
 # Simbolos adicionales conocidos — siempre incluidos aunque no esten en el top
 BF_EXTRA_SYMBOLS = [
     "VANRY/USDT:USDT",
@@ -417,7 +422,11 @@ class CandleByCandle:
                     pass
 
             # ── 7. Metricas de precio ────────────────────────────────────
-            ref24   = closes[max(0, i - 24)]
+            # En modo historico 1d, 24 velas atras son 24 DIAS, no 24 horas.
+            # Ajuste: usar 1 vela atras (= 24h anteriores) para reproducir
+            # la semantica original del gate var_24h del risk_engine.
+            _var24_lookback = 1 if _HISTORICAL_TF == "1d" else 24
+            ref24   = closes[max(0, i - _var24_lookback)]
             var_24h = ((precio - ref24) / ref24 * 100) if ref24 > 0 else 0.0
 
             mom_dir      = str(metrics.get("mom_dir", "NEUTRAL"))
@@ -669,8 +678,9 @@ class CandleByCandle:
         self.capital_peak  = max(self.capital_peak, self.capital)
         drawdown_pct       = (self.capital_peak - self.capital) / self.capital_peak * 100
 
-        # Actualizar PnL semanal (168 velas = 7 dias x 24h)
-        week = candle_idx // 168
+        # Actualizar PnL semanal (168 velas = 7 dias x 24h en 15m; 7 velas en 1d)
+        _week_size = 7 if _HISTORICAL_TF == "1d" else 168
+        week = candle_idx // _week_size
         self.weekly_pnl[week] = self.weekly_pnl.get(week, 0.0) + trade.pnl_usdt
         weekly_loss_pct = self.weekly_pnl.get(week, 0.0) / BF_CAPITAL * 100
 
@@ -804,10 +814,11 @@ class AutoDiagnostic:
                     break
 
         # ── METRICA 4: CONSISTENCIA SEMANAL ──────────────────────────────
-        # Agrupar por semana (168 velas = 7 dias a 1h)
+        # Agrupar por semana (168 velas=7 dias en 15m; 7 velas en 1d)
+        _week_size = 7 if _HISTORICAL_TF == "1d" else 168
         weekly: dict[int, float] = {}
         for t in approved:
-            week = t.candle_idx // 168
+            week = t.candle_idx // _week_size
             weekly[week] = weekly.get(week, 0.0) + t.pnl_usdt
 
         worst_week     = min(weekly.values()) if weekly else 0.0
@@ -1362,6 +1373,83 @@ def _get_symbols_from_disk() -> list[str]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# HISTORICAL CSV LOADER — rango de fechas arbitrario desde disco
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _load_from_historical_csv(
+    symbol    : str,
+    start_date: str,
+    end_date  : str,
+) -> Optional[pd.DataFrame]:
+    """
+    Carga OHLCV desde data/historical_backtest/ por rango de fechas absoluto.
+
+    Busca primero el archivo con el naming convention
+      BTC_USDT_1d_<YYYY>.csv  (si start y end estan dentro del mismo ano)
+    y cae a cualquier CSV con prefijo SYMBOL si no hay match exacto.
+
+    Devuelve DataFrame con DatetimeIndex UTC y columnas
+      [open, high, low, close, volume]
+    filtrado al rango [start_date, end_date] inclusive, o None si no existe.
+    """
+    here     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    hist_dir = os.path.join(here, "data", "historical_backtest")
+    if not os.path.isdir(hist_dir):
+        return None
+
+    # Normalizar symbol a stem: 'BTC/USDT:USDT' -> 'BTC_USDT'
+    safe = symbol.replace("/", "_").replace(":", "_")
+    safe = safe.replace("_USDT_USDT", "_USDT")
+
+    # Buscar archivos que empiezen por <safe>_
+    candidates = [
+        fn for fn in sorted(os.listdir(hist_dir))
+        if fn.startswith(safe + "_") and fn.endswith(".csv")
+        and not fn.endswith("_extended.csv")
+    ]
+    if not candidates:
+        return None
+
+    # Cargar y concatenar (permite multi-archivo por ano)
+    dfs: list[pd.DataFrame] = []
+    for fn in candidates:
+        path = os.path.join(hist_dir, fn)
+        try:
+            df = pd.read_csv(path, index_col="timestamp", parse_dates=["timestamp"])
+            dfs.append(df)
+        except Exception:
+            continue
+
+    if not dfs:
+        return None
+
+    df_all = pd.concat(dfs).sort_index()
+    df_all = df_all[~df_all.index.duplicated(keep="first")]
+
+    # Filtrar por rango de fechas (timezone-aware UTC)
+    start_ts = pd.Timestamp(start_date, tz="UTC")
+    end_ts   = pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+    mask = (df_all.index >= start_ts) & (df_all.index <= end_ts)
+    return df_all.loc[mask].copy()
+
+
+def _detect_timeframe(df: pd.DataFrame) -> str:
+    """Infiere timeframe desde el spacing del index. Devuelve '15m', '1h', '1d', 'unknown'."""
+    if len(df) < 2:
+        return "unknown"
+    try:
+        delta = df.index[1] - df.index[0]
+        secs = delta.total_seconds()
+        if   abs(secs -   900) < 1: return "15m"
+        elif abs(secs -  3600) < 1: return "1h"
+        elif abs(secs -  14400) < 1: return "4h"
+        elif abs(secs - 86400) < 1: return "1d"
+        else: return f"{secs:.0f}s"
+    except Exception:
+        return "unknown"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # MOTOR PRINCIPAL
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -1392,6 +1480,8 @@ def run(
     force_download: bool          = False,
     jenkins_min   : Optional[float] = None,
     sl_mult       : Optional[float] = None,
+    start_date    : Optional[str] = None,
+    end_date      : Optional[str] = None,
 ) -> None:
     """
     Motor principal del backtest.
@@ -1400,8 +1490,20 @@ def run(
       force_download  : ignorar disco, re-descargar todo
       jenkins_min     : override JENKINS_DIRECT_ENTRY_FUERZA (ej: 3.0)
       sl_mult         : override SL_ATR_MULT_NORMAL (ej: 2.0)
+      start_date      : fecha inicio (YYYY-MM-DD) para modo historico
+      end_date        : fecha fin (YYYY-MM-DD) para modo historico
+
+    MODO HISTORICO:
+      Si se pasan start_date y end_date, el backtest lee de
+      data/historical_backtest/ en lugar de disco/Binance.
+      Requiere que los CSVs ya existan (ver descargar_btc_2022.py).
+      En este modo, --days y --symbols se IGNORAN; --symbol es opcional
+      (default BTC).
     """
     import trading.risk_engine as _re
+
+    global BF_LOOKBACK, BF_MAX_HOLD_CANDLES, _HISTORICAL_TF
+    historical_mode = (start_date is not None) and (end_date is not None)
 
     # ── Override de parámetros ────────────────────────────────────────────────
     overrides = []
@@ -1415,15 +1517,117 @@ def run(
         overrides.append(f"sl_mult={sl_mult}")
 
     print(f"\n  BACKTEST COMPLETO — vela a vela")
-    print(f"  {days} dias | {n_symbols} simbolos | {BF_LEVERAGE}x leverage")
+    if historical_mode:
+        print(f"  MODO HISTORICO: {start_date} -> {end_date}")
+        print(f"  Fuente: data/historical_backtest/ (CSV local)")
+    else:
+        print(f"  {days} dias | {n_symbols} simbolos | {BF_LEVERAGE}x leverage")
     print(f"  Capital: ${BF_CAPITAL:,.0f} | "
           f"Jenkins: {'OK' if _JENKINS_OK else 'no disponible'}")
     if overrides:
         print(f"  ⚙️  Overrides: {', '.join(overrides)}")
     print(f"  {'-'*50}\n")
 
-    candles   = days * 24 * 4   # ×4 por ser velas de 15m
     simulator = CandleByCandle(capital=BF_CAPITAL)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # MODO HISTORICO (--start-date / --end-date): lee CSV local, salta Binance
+    # ══════════════════════════════════════════════════════════════════════════
+    if historical_mode:
+        # Default symbol = BTC si no se especifica
+        sym = (symbol or "BTC").upper()
+        if "/" not in sym:
+            sym = sym + "/USDT:USDT"
+        symbols = [sym]
+
+        print(f"  {len(symbols)} simbolo(s) a analizar en modo historico\n")
+
+        # Guardar valores originales para restaurar al final del bloque
+        _orig_lookback = BF_LOOKBACK
+        _orig_max_hold = BF_MAX_HOLD_CANDLES
+        _orig_htf      = _HISTORICAL_TF
+
+        all_trades: list[FullBacktestTrade] = []
+        for i, sym in enumerate(symbols, 1):
+            label = sym.replace("/USDT:USDT", "").replace("/USDT", "")
+            print(f"\r  [{i:>3}/{len(symbols)}] {label:<12}", end=" ", flush=True)
+            try:
+                df = _load_from_historical_csv(sym, start_date, end_date)
+                if df is None or len(df) == 0:
+                    print(f"[NO DATA] {sym} no esta en data/historical_backtest/")
+                    continue
+
+                tf = _detect_timeframe(df)
+                print(f"[DISK] {len(df)}v ({tf})", end=" ", flush=True)
+
+                # ── Ajuste de parametros de ventana segun timeframe ────
+                # SOLO aplica al modo historico. La restauracion se hace
+                # DESPUES de analyze() + print_report (fuera del for),
+                # porque analyze() tambien lee _HISTORICAL_TF para week_size.
+                if tf == "1d":
+                    BF_LOOKBACK         = 20   # 20 dias de warmup
+                    BF_MAX_HOLD_CANDLES = 20   # max hold 20 dias
+                    _HISTORICAL_TF      = "1d"
+                    print()
+                    print(f"    [1D MODE] BF_LOOKBACK=20  BF_MAX_HOLD_CANDLES=20  "
+                          f"var_24h_lookback=1  week_size=7")
+                    start_bar   = BF_LOOKBACK + 5
+                    end_bar     = len(df) - BF_MAX_HOLD_CANDLES - 1
+                    n_processed = max(0, end_bar - start_bar)
+                    print(f"    [1D MODE] Velas procesables: {n_processed} de {len(df)}")
+                    if n_processed <= 0:
+                        print(f"    [ABORT] Insuficientes velas tras warmup en {label}.")
+                        continue
+                    start_eff = str(df.index[start_bar].date())
+                    end_eff   = str(df.index[min(end_bar, len(df)-1)].date())
+                    print(f"    [1D MODE] Rango efectivo: {start_eff} -> {end_eff}")
+                    print(f"    [{i:>3}/{len(symbols)}] {label:<12} [DISK] {len(df)}v ({tf})",
+                          end=" ", flush=True)
+                elif tf != "15m":
+                    print()
+                    print(f"    [WARN] timeframe={tf} sin ajuste automatico de "
+                          f"ventanas; BF_LOOKBACK={BF_LOOKBACK} BF_MAX_HOLD={BF_MAX_HOLD_CANDLES}")
+                    print(f"    [{i:>3}/{len(symbols)}] {label:<12} [DISK] {len(df)}v ({tf})",
+                          end=" ", flush=True)
+
+                sym_trades = simulator.run_symbol(df, sym)
+                all_trades.extend(sym_trades)
+
+                approved = [t for t in sym_trades if t.approved]
+                won_     = [t for t in approved if t.pnl_usdt > 0]
+                wr_str   = (f"WR:{len(won_)/len(approved)*100:.0f}%"
+                            if approved else "--")
+                print(f"-> {len(approved)} trades {wr_str}")
+
+            except KeyboardInterrupt:
+                print(f"\n  Interrumpido en {sym}")
+                break
+            except Exception as e:
+                import traceback
+                print(f"[ERR] error: {str(e)[:80]}")
+                traceback.print_exc()
+
+        print(f"\n  {'-'*50}")
+        print(f"  Analisis completo — {len(all_trades)} registros totales\n")
+
+        try:
+            diagnostic = AutoDiagnostic().analyze(all_trades, simulator=simulator)
+            # Pasar days=0 como marcador de modo historico al reporte
+            label_days = f"{start_date}_to_{end_date}"
+            print_full_report(all_trades, diagnostic, 0, len(symbols))
+            save_results(all_trades, label_days)
+        finally:
+            # Restaurar constantes mutadas — indispensable si este modulo
+            # se importa y se reutiliza en la misma sesion de Python.
+            BF_LOOKBACK         = _orig_lookback
+            BF_MAX_HOLD_CANDLES = _orig_max_hold
+            _HISTORICAL_TF      = _orig_htf
+        return
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # MODO ORIGINAL (últimos N días) — intacto desde aquí hacia abajo
+    # ══════════════════════════════════════════════════════════════════════════
+    candles   = days * 24 * 4   # ×4 por ser velas de 15m
 
     # ── Resolver fuente de datos ──────────────────────────────────────────────
     disk_syms   = _get_symbols_from_disk() if not force_download else []
@@ -1540,7 +1744,20 @@ if __name__ == "__main__":
         "--sl-mult", type=float, default=None,
         help="Override SL_ATR_MULT_NORMAL (ej: 1.5, 2.0, 2.5)",
     )
+    parser.add_argument(
+        "--start-date", type=str, default=None,
+        help="Fecha inicio YYYY-MM-DD (modo historico; requiere --end-date y CSV en data/historical_backtest/)",
+    )
+    parser.add_argument(
+        "--end-date", type=str, default=None,
+        help="Fecha fin YYYY-MM-DD (modo historico; requiere --start-date)",
+    )
     args = parser.parse_args()
+
+    # Validacion del modo historico
+    if bool(args.start_date) != bool(args.end_date):
+        parser.error("--start-date y --end-date deben ir juntos")
+
     run(
         days           = args.days,
         n_symbols      = args.symbols,
@@ -1548,4 +1765,6 @@ if __name__ == "__main__":
         force_download = args.force_download,
         jenkins_min    = args.jenkins_min,
         sl_mult        = args.sl_mult,
+        start_date     = args.start_date,
+        end_date       = args.end_date,
     )

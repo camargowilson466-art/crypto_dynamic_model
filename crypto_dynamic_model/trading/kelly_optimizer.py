@@ -162,7 +162,7 @@ class KellyOptimizer:
         try:
             import json as _json
             import os as _os
-            _calib_path = "calibration.json"
+            _calib_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "calibration.json")
             if _os.path.exists(_calib_path):
                 with open(_calib_path, encoding="utf-8") as _f:
                     _c = _json.load(_f)

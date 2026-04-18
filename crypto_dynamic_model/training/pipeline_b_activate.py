@@ -61,7 +61,7 @@ PB_MAX_VAR24H = 8.0      # % maximo var_24h para entrada
 PB_MIN_VAR1H  = 0.5      # token debe estar moviendose (var_1h > 0.5%)
 PB_MIN_SCORE  = 30.0     # actividad relativa minima (vs promedio del sector)
 PB_MAX_TOKENS_PER_ACT = 3  # maximo 3 tokens por activacion (los de mayor score)
-ROUND_TRIP_FEE = 0.001   # 0.10% total (0.05% entrada + 0.05% salida)
+ROUND_TRIP_FEE = 0.00140  # 0.14% total — FIX fees reales 2026-04-04 (taker 0.04%×2 + slippage 0.03%×2)
 
 # ATR: ventana 14 velas
 ATR_PERIOD = 14

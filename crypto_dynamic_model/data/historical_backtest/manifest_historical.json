@@ -1,0 +1,16 @@
+{
+  "symbol": "BTC/USDT",
+  "interval": "1d",
+  "start_date": "2022-01-01",
+  "end_date": "2022-12-31",
+  "n_candles": 365,
+  "source": "https://api.binance.com/api/v3/klines",
+  "downloaded_at": "2026-04-11T20:12:35.344951+00:00",
+  "file": "data\\historical_backtest\\BTC_USDT_1d_2022.csv",
+  "extended_file": "data\\historical_backtest\\BTC_USDT_1d_2022_extended.csv",
+  "price_first_open": 46216.93,
+  "price_last_close": 16542.4,
+  "year_change_pct": -64.20705572611595,
+  "high_max": 48189.84,
+  "low_min": 15476.0
+}

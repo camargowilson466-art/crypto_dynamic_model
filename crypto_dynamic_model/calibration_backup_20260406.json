@@ -1,0 +1,597 @@
+{
+  "ts": "2026-04-05T01:53:07.864020+00:00",
+  "n_trades": 4506,
+  "pesos": {
+    "M": 0.1498,
+    "V": 0.174,
+    "A": 0.1997,
+    "E": 0.1713,
+    "MA": 0.3051
+  },
+  "precision_p_tp": {
+    "0.3": {
+      "p_estimada": 0.3,
+      "p_real": 0.077,
+      "n": 26,
+      "sesgo": -0.223
+    },
+    "0.4": {
+      "p_estimada": 0.4,
+      "p_real": 0.304,
+      "n": 2869,
+      "sesgo": -0.096
+    },
+    "0.5": {
+      "p_estimada": 0.5,
+      "p_real": 0.156,
+      "n": 1611,
+      "sesgo": -0.344
+    }
+  },
+  "markov": {
+    "SYNTH/USDT": {
+      "WW": 0.712,
+      "WL": 0.288,
+      "LW": 0.387,
+      "LL": 0.613,
+      "n": 910
+    },
+    "FIL/USDT": {
+      "WW": 0.333,
+      "WL": 0.667,
+      "LW": 0.083,
+      "LL": 0.917,
+      "n": 55
+    },
+    "KERNEL/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.083,
+      "LL": 0.917,
+      "n": 68
+    },
+    "ARB/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.088,
+      "LL": 0.912,
+      "n": 75
+    },
+    "DOGE/USDT": {
+      "WW": 0.4,
+      "WL": 0.6,
+      "LW": 0.158,
+      "LL": 0.842,
+      "n": 49
+    },
+    "AIOT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.031,
+      "LL": 0.969,
+      "n": 34
+    },
+    "ETH/USDT": {
+      "WW": 0.6,
+      "WL": 0.4,
+      "LW": 0.261,
+      "LL": 0.739,
+      "n": 39
+    },
+    "BARD/USDT": {
+      "WW": 0.133,
+      "WL": 0.867,
+      "LW": 0.26,
+      "LL": 0.74,
+      "n": 66
+    },
+    "ENA/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.096,
+      "LL": 0.904,
+      "n": 58
+    },
+    "KITE/USDT": {
+      "WW": 0.167,
+      "WL": 0.833,
+      "LW": 0.2,
+      "LL": 0.8,
+      "n": 63
+    },
+    "ASTER/USDT": {
+      "WW": 0.143,
+      "WL": 0.857,
+      "LW": 0.222,
+      "LL": 0.778,
+      "n": 69
+    },
+    "DOT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.057,
+      "LL": 0.943,
+      "n": 57
+    },
+    "BEAT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.116,
+      "LL": 0.884,
+      "n": 107
+    },
+    "HYPE/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.182,
+      "LL": 0.818,
+      "n": 66
+    },
+    "AVAX/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.081,
+      "LL": 0.919,
+      "n": 70
+    },
+    "AAVE/USDT": {
+      "WW": 0.375,
+      "WL": 0.625,
+      "LW": 0.079,
+      "LL": 0.921,
+      "n": 72
+    },
+    "BR/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.222,
+      "LL": 0.778,
+      "n": 23
+    },
+    "ARIA/USDT": {
+      "WW": 0.167,
+      "WL": 0.833,
+      "LW": 0.268,
+      "LL": 0.732,
+      "n": 75
+    },
+    "BNB/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.08,
+      "LL": 0.92,
+      "n": 55
+    },
+    "ADA/USDT": {
+      "WW": 0.236,
+      "WL": 0.764,
+      "LW": 0.165,
+      "LL": 0.835,
+      "n": 311
+    },
+    "ALGO/USDT": {
+      "WW": 0.314,
+      "WL": 0.686,
+      "LW": 0.162,
+      "LL": 0.838,
+      "n": 361
+    },
+    "BCH/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.137,
+      "LL": 0.863,
+      "n": 59
+    },
+    "FET/USDT": {
+      "WW": 0.091,
+      "WL": 0.909,
+      "LW": 0.149,
+      "LL": 0.851,
+      "n": 79
+    },
+    "LINK/USDT": {
+      "WW": 0.667,
+      "WL": 0.333,
+      "LW": 0.136,
+      "LL": 0.864,
+      "n": 32
+    },
+    "BTC/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.061,
+      "LL": 0.939,
+      "n": 36
+    },
+    "CFG/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.179,
+      "LL": 0.821,
+      "n": 36
+    },
+    "EDGE/USDT": {
+      "WW": 0.143,
+      "WL": 0.857,
+      "LW": 0.375,
+      "LL": 0.625,
+      "n": 24
+    },
+    "HBAR/USDT": {
+      "WW": 0.128,
+      "WL": 0.872,
+      "LW": 0.147,
+      "LL": 0.853,
+      "n": 271
+    },
+    "VVV/USDT": {
+      "WW": 0.155,
+      "WL": 0.845,
+      "LW": 0.201,
+      "LL": 0.799,
+      "n": 912
+    },
+    "PAXG/USDT": {
+      "WW": 0.222,
+      "WL": 0.778,
+      "LW": 0.164,
+      "LL": 0.836,
+      "n": 208
+    }
+  },
+  "pnl_rate": {
+    "por_hora": {
+      "23": {
+        "pnl_medio": -21.34,
+        "n": 607
+      },
+      "0": {
+        "pnl_medio": -40.8739,
+        "n": 1001
+      },
+      "1": {
+        "pnl_medio": -19.662,
+        "n": 967
+      },
+      "10": {
+        "pnl_medio": -185.5249,
+        "n": 16
+      },
+      "11": {
+        "pnl_medio": -279.0927,
+        "n": 32
+      },
+      "17": {
+        "pnl_medio": -5.5942,
+        "n": 544
+      },
+      "19": {
+        "pnl_medio": -7.3603,
+        "n": 950
+      },
+      "22": {
+        "pnl_medio": -5.7955,
+        "n": 260
+      },
+      "15": {
+        "pnl_medio": -142.2864,
+        "n": 69
+      },
+      "16": {
+        "pnl_medio": -174.5782,
+        "n": 46
+      },
+      "20": {
+        "pnl_medio": -212.8952,
+        "n": 14
+      }
+    },
+    "por_fase": {},
+    "mejores_horas": [
+      "17",
+      "22",
+      "19"
+    ],
+    "peores_horas": [
+      "11",
+      "20",
+      "10"
+    ]
+  },
+  "force_raw_norm": false,
+  "actualizado_en": "2026-04-06T00:06:01.645592",
+  "fuente": "binance_backtester_walk_forward",
+  "n_trades_simulados": 116801,
+  "pesos_score": {
+    "M": 0.1411,
+    "V": 0.148,
+    "A": 0.1406,
+    "E": 0.1458,
+    "MA": 0.4245
+  },
+  "kelly_por_seÃ±al": {
+    "MOMENTUM_BUILD": {
+      "f": 0.005,
+      "WR": 0.353,
+      "RR": 1.742,
+      "n": 24060
+    },
+    "ACCUMULATION": {
+      "f": 0.005,
+      "WR": 0.351,
+      "RR": 1.724,
+      "n": 46043
+    },
+    "HIGH_PROB_PUMP": {
+      "f": 0.005,
+      "WR": 0.364,
+      "RR": 1.73,
+      "n": 9548
+    }
+  },
+  "win_rate": 0.367,
+  "rr_real": 1.7808,
+  "kelly_fraction": 0.01,
+  "leverage_optimo": 1,
+  "expectancy": 0.025,
+  "mejores_horas_utc": [
+    "14",
+    "15",
+    "6",
+    "5",
+    "7",
+    "0",
+    "4",
+    "3"
+  ],
+  "peores_horas_utc": [
+    "22",
+    "20",
+    "16",
+    "17"
+  ],
+  "pnl_por_hora": {
+    "6": 0.0709,
+    "7": 0.0399,
+    "8": -0.0224,
+    "10": -0.0201,
+    "11": 0.0057,
+    "14": 0.1544,
+    "15": 0.1081,
+    "16": -0.1677,
+    "22": -0.1778,
+    "1": -0.1015,
+    "2": -0.0882,
+    "5": 0.0571,
+    "9": -0.0387,
+    "12": -0.0003,
+    "13": -0.0783,
+    "18": -0.021,
+    "21": -0.0682,
+    "23": -0.0335,
+    "0": 0.032,
+    "3": 0.0061,
+    "4": 0.0243,
+    "17": -0.1605,
+    "20": -0.1743,
+    "19": 0.0011
+  },
+  "walk_forward": {
+    "ciclos_totales": 1,
+    "ciclos_aprobados": 1,
+    "train_dias": 60,
+    "val_dias": 30,
+    "overfit_rechazados": 0
+  },
+  "ode_config": {
+    "_comment": "ACTIVADO BT12 â€” 2026-04-04: G* energy gate activo. ROLLBACK 2026-04-05: forzado Modo RAW en todos los pares â€” ver comentario en momentum_scanner.py",
+    "enabled": true,
+    "G_star_min": 0.005,
+    "G_star_weak": 0.01,
+    "G_star_strong": 0.02,
+    "sizing_weak": 0.3,
+    "sizing_medium": 0.6,
+    "sizing_strong": 1.0,
+    "nota": "Umbrales RAW calibrados â€” NO cambiar sin verificar 5 runs Nivel8"
+  },
+  "ews_config": {
+    "_comment": "EWS log-only BT12 â€” 2026-04-04: desactivado, pesos teÃ³ricos sin calibrar",
+    "enabled": false,
+    "log_only": true,
+    "phi_prepump": 0.65,
+    "phi_watch": 0.55,
+    "sizing_prepump": 1.0,
+    "sizing_watch": 0.5,
+    "ganancia_sigmoide": 4.0,
+    "nota": "Desactivado BT12 â€” calibrar con datos reales antes de reactivar"
+  },
+  "entrada_diferida": {
+    "enabled": false,
+    "log_only": true,
+    "gap_velas": 8,
+    "sizing_inicial": 0.5,
+    "max_caida_pct": 0.03,
+    "seÃ±ales_validas": [
+      "ACCUMULATION",
+      "MOMENTUM_BUILD"
+    ],
+    "cancelar_si": [
+      "HIGH_PROB_PUMP"
+    ]
+  },
+  "TP1_ATR_MULT": 2.5,
+  "TP2_ATR_MULT": 4.5,
+  "TP3_ATR_MULT": 8.0,
+  "SCORE_MIN_OPEN": 50,
+  "score_min_open_f1": 0.9529,
+  "score_min_open_detail": {
+    "tpr_carga": 0.86,
+    "tpr_pump": 0.96,
+    "tnr_flat": 1.0,
+    "n_flat": 50,
+    "n_carga": 50,
+    "n_pump": 50
+  },
+  "trading_costs": {
+    "taker_fee_pct": 0.0004,
+    "maker_fee_pct": 0.0002,
+    "slippage_pct": 0.0003,
+    "funding_rate_8h": 0.0001,
+    "order_type": "taker",
+    "incluir_slippage": true,
+    "incluir_funding": true,
+    "nota": "Binance Futures nivel estandar sin BNB discount â€” FIX fees reales 2026-04-04"
+  },
+  "ode_config_por_par": {
+    "_nota": "ROLLBACK 2026-04-05: force_raw_norm=true en todos. Gates G_star_max/min restaurados con valores forenses. NormalizaciÃ³n universal pendiente (ver comentario en momentum_scanner.py).",
+    "ALGOUSDT": {
+      "G_star_min": null,
+      "G_star_max": 0.00883,
+      "tipo_gstar": "LAGGING",
+      "force_raw_norm": true,
+      "nota": "Calibrado con G* raw â€” forense N8"
+    },
+    "PAXGUSDT": {
+      "G_star_min": null,
+      "G_star_max": 0.00563,
+      "tipo_gstar": "LAGGING",
+      "force_raw_norm": true,
+      "nota": "ROLLBACK NORM 2026-04-05: NORM produce WR=21.7% 69t vs RAW selectivo. Gold-pegged â€” normalizar destruye senal. RAW forense G_star_max=0.00563"
+    },
+    "ADAUSDT": {
+      "G_star_min": 0.02,
+      "G_star_max": null,
+      "tipo_gstar": "PREDICTIVO_INVERTIDO",
+      "force_raw_norm": true,
+      "nota": "Calibrado con G* raw â€” forense N8"
+    },
+    "VVVUSDT": {
+      "G_star_min": null,
+      "G_star_max": null,
+      "tipo_gstar": "PREDICTIVO",
+      "force_raw_norm": false,
+      "nota": "Primer par en activar NORM â€” Opcion A 2026-04-05"
+    },
+    "HBARUSDT": {
+      "G_star_min": 0.00726,
+      "G_star_max": 0.01072,
+      "tipo_gstar": "LAGGING_VENTANA",
+      "force_raw_norm": true,
+      "nota": "Calibrado con G* raw â€” forense N8"
+    }
+  },
+  "commodity_oscillator": {
+    "PAXGUSDT": {
+      "symbol": "PAXGUSDT",
+      "gamma": 0.076923,
+      "omega0": 0.273182,
+      "omega_d": 0.262128,
+      "ATR_ref_pct": 0.1392,
+      "sigma_ref_pct": 0.1308,
+      "T_ciclo_velas": 23.0,
+      "tau_decay_velas": 13.0,
+      "n_pumps": 1295,
+      "ratio_down_up": 1.05,
+      "espacio": "NORMALIZADO"
+    },
+    "XAGUSDT": {
+      "symbol": "XAGUSDT",
+      "gamma": 0.083333,
+      "omega0": 0.349066,
+      "omega_d": 0.338973,
+      "ATR_ref_pct": 0.4323,
+      "sigma_ref_pct": 0.3904,
+      "T_ciclo_velas": 18.0,
+      "tau_decay_velas": 12.0,
+      "n_pumps": 799,
+      "ratio_down_up": 1.48,
+      "espacio": "NORMALIZADO"
+    },
+    "_nota": "Calibrado en espacio normalizado -- 2026-04-05",
+    "_espacio": "NORMALIZADO",
+    "_umbrales_senal": {
+      "vol_rel_norm_min": 3.0,
+      "sigma_norm_min": 1.0,
+      "ATR_norm_min": 1.5,
+      "_nota": "Adimensionales -- mismos para todos los commodities"
+    }
+  },
+  "heston_oscillator": {
+    "PAXGUSDT": {
+      "symbol": "PAXGUSDT",
+      "kappa": 0.0476,
+      "xi": 0.480871,
+      "rho": -0.189559,
+      "mu": -0.013122,
+      "v_p90": 4.3366,
+      "v_p99": 12.2128,
+      "v_max": 21.59,
+      "tau_decay_v": 21.0,
+      "ATR_ref_pct": 0.1423,
+      "umbral_senal": 13.01,
+      "feller_ok": false,
+      "espacio": "NORMALIZADO_HESTON",
+      "modelo": "HESTON_SDE_DE",
+      "v_norm_max": 6.0,
+      "allowed_directions": [
+        "LONG"
+      ],
+      "_filtros_nota": "Analisis PAXG 2026-04-05: LONG+v_norm<=6 -> E_norm=+0.57",
+      "loss_de": 0.055472,
+      "_kappa_nota": "CIR empirico 2026-04-05: 80 spikes reales, tau_063_mediana=21v=5.2h -> kappa=0.0476 (DE=0.0256 descartado: tau_sl=39v causaba RR_MIN clamp siempre)",
+      "sl_percentile": 75,
+      "_sl_pct_nota": "P75 es optimo empirico: P95 siempre clampea RR=1.30; P60 convierte A->B (mas fakeouts). P75: RR=1.46x, SL~1.03%, E_norm=+0.066 (180d). Clase-B fakeouts=32.5% irreducible con SL solo",
+      "blocked_hours_utc": [
+        8,
+        13,
+        14
+      ],
+      "_blocked_hours_nota": "Analisis hora 2026-04-05: h8UTC=London open (3B/4=75% fakeout), h14UTC=US pre-market (NYSE open, 4B/5=80% fakeout), h13UTC=US pre-open gold positioning (combined n=13 WR=38%: ventana1=4W/1L, ventana2=1W/7L). Patron estructural: 3 horas alrededor de la apertura NY -> spike-and-reverse. Fibonacci re-aprobado (5/5) con [8,13,14]: 34t WR=58.8% RR=1.55x PnL=+0.32%",
+      "cooldown_velas": 0,
+      "_cooldown_nota": "Cooldown desactivado (0v). Analisis 2026-04-05: cd=50 maximiza E_norm=+0.752 pero N=16<20 (falla Fibonacci). cd=0 es optimo bajo constraint N>=20: N=28 WR=54% RR=1.44x E_norm=+0.249 Fibonacci OK. cd=80 da E_norm=+0.609 pero N=13 falla. Infraestructura implementada — reactivar si ventana futura da N>=20 con cd>0.",
+      "commodity_entrada": {
+        "velas_espera": 2,
+        "pullback_min": 0.001,
+        "pullback_max": 0.015,
+        "_nota": "Entrada diferida — NO entrar en vela del shock. FIX 2026-04-05"
+      }
+    },
+    "XAGUSDT": {
+      "symbol": "XAGUSDT",
+      "kappa": 0.071429,
+      "xi": 0.356856,
+      "rho": -0.062772,
+      "mu": 0.000129,
+      "v_p90": 4.3163,
+      "v_p99": 16.9912,
+      "v_max": 33.64,
+      "tau_decay_v": 14.0,
+      "ATR_ref_pct": 0.4323,
+      "umbral_senal": 12.95,
+      "feller_ok": true,
+      "espacio": "NORMALIZADO_HESTON",
+      "modelo": "HESTON_SDE"
+    },
+    "_nota": "Calibrado con differential_evolution -- 2026-04-05",
+    "_espacio": "NORMALIZADO_HESTON",
+    "_umbral_v_norm": {
+      "activacion": "v_norm > umbral_senal (= 3 * v_p90)",
+      "PAXGUSDT": 12.92,
+      "XAGUSDT": 12.95,
+      "_nota": "Condicion Feller PAXG violada (2k < xi^2): reflexion activa en simulacion"
+    },
+    "umbrales_seÃ±al": {
+      "vol_norm_min": 3.0,
+      "sigma_norm_min": 1.0,
+      "v_norm_min": 3.0,
+      "prob_tp_min": 0.35,
+      "rr_min": 1.3,
+      "_nota": "Adimensionales â€” mismos para todos los commodities"
+    }
+  },
+  "commodity_symbols": [
+    "PAXGUSDT",
+    "XAGUSDT"
+  ]
+}

@@ -884,7 +884,7 @@ def run_stats_engine(
     _stats_binance: dict = {}
     try:
         import json as _json
-        _calib_path = "calibration.json"
+        _calib_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "calibration.json")
         if os.path.exists(_calib_path):
             with open(_calib_path, encoding="utf-8") as _f:
                 _c = _json.load(_f)

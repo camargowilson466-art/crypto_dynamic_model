@@ -2042,18 +2042,35 @@ def _compute_ode_metrics(
         if g < _g_strong_eff: return _SZ_MED
         return 1.0
 
+    # ── Variables para SL/TP dinamico (sl_tp_engine.py) ──────────────────────
+    # Modo NORM: valores reales del normalizador
+    # Modo RAW:  proxies equivalentes para compatibilidad
+    if _modo_norm:
+        _sltp_sigma_norm = float(_norm_vars.get("sigma_norm", sigma_0))
+        _sltp_atr_norm   = float(_norm_vars.get("atr_norm",   1.0))
+        _sltp_atr_ref    = float(_norm_vars.get("atr_ref",    atr_pct))  # decimal
+    else:
+        # RAW: sigma ya es relativo (atr/atr_mean), atr_norm=1.0 (sin escala extra)
+        _sltp_sigma_norm = sigma_0
+        _sltp_atr_norm   = 1.0
+        _sltp_atr_ref    = atr_pct    # atr_last/price — mismo decimal que NORM
+
     return {
-        "ode_sigma":        round(sigma_0,        4),
-        "ode_C0":           round(C_0,            4),
-        "ode_m0":           round(m_0,            8),
-        "ode_R0":           round(R_0,            4),
-        "ode_G_long":       round(G_star_long,    6),
-        "ode_G_short":      round(G_star_short,   6),
-        "ode_dG_long":      round(dG_long,        6),
-        "ode_dG_short":     round(dG_short,       6),
+        "ode_sigma":        round(sigma_0,           4),
+        "ode_C0":           round(C_0,               4),
+        "ode_m0":           round(m_0,               8),
+        "ode_R0":           round(R_0,               4),
+        "ode_G_long":       round(G_star_long,       6),
+        "ode_G_short":      round(G_star_short,      6),
+        "ode_dG_long":      round(dG_long,           6),
+        "ode_dG_short":     round(dG_short,          6),
         "ode_sizing_long":  _sizing(G_star_long),
         "ode_sizing_short": _sizing(G_star_short),
-        "ode_modo_norm":    _modo_norm,           # log: True=NORM, False=RAW
+        "ode_modo_norm":    _modo_norm,              # log: True=NORM, False=RAW
+        # Inputs para compute_sl_tp_dinamico()
+        "ode_sigma_norm":   round(_sltp_sigma_norm,  4),
+        "ode_atr_norm":     round(_sltp_atr_norm,    4),
+        "ode_atr_ref":      round(_sltp_atr_ref,     8),  # decimal (0.005 = 0.5%)
     }
 
 

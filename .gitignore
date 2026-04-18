@@ -1,22 +1,106 @@
-# Logs
+# ──────────────────────────────────────────
+# Python
+# ──────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+
+# ──────────────────────────────────────────
+# Entorno virtual
+# ──────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ──────────────────────────────────────────
+# Datos grandes y cache (no versionar)
+# ──────────────────────────────────────────
+data/market_data/
+data/backtester_cache/
+crypto_dynamic_model/data/backtester_cache/
+crypto_dynamic_model/data/history/
+crypto_dynamic_model/training/pipeline_b_cache/
+
+# ──────────────────────────────────────────
+# Resultados de backtests (regenerables)
+# ──────────────────────────────────────────
+results/simulation_results/sim_*.csv
+results/simulation_results/synth_*.csv
+results/simulation_results/synth_cb_*.csv
+
+# ──────────────────────────────────────────
+# Logs del sistema
+# ──────────────────────────────────────────
+logs/
 *.log
 *.log.*
 
-# Data / outputs
-*.csv
-data/
+# ──────────────────────────────────────────
+# Backups (archivos .bak)
+# ──────────────────────────────────────────
+*.bak
+*.bak_imports
 
-# Archives
-*.zip
+# ──────────────────────────────────────────
+# Backups automaticos de calibracion
+# ──────────────────────────────────────────
+config/calibration_backup/
 
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
+# ──────────────────────────────────────────
+# Backups de reorganizacion
+# ──────────────────────────────────────────
+_backup_reorganizacion_*/
+
+# ──────────────────────────────────────────
+# Modelos ML entrenados (pesados)
+# ──────────────────────────────────────────
+crypto_dynamic_model/training/models/
+*.pkl
+
+# ──────────────────────────────────────────
+# Secretos y configuracion local
+# ──────────────────────────────────────────
 .env
-venv/
-.venv/
+*.key
+api_keys.py
+secrets.py
 
-# IDE
-.vscode/
+# ──────────────────────────────────────────
+# IDEs y OS
+# ──────────────────────────────────────────
 .idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ──────────────────────────────────────────
+# JSONL grandes generados en produccion
+# ──────────────────────────────────────────
+results/trades/trades_log*.jsonl
+/trades_log.jsonl
+/trades_log.jsonl.bak
+crypto_dynamic_model/trades_log.jsonl
+
+# ──────────────────────────────────────────
+# Datos bulk (regenerables) - excluidos del repo publico
+# ──────────────────────────────────────────
+crypto_dynamic_model/data/market_data/
+simulation_results/
+/*.csv
+
+# ──────────────────────────────────────────
+# Mantener estructura de carpetas vacias
+# ──────────────────────────────────────────
+!results/.gitkeep
+!results/trades/.gitkeep
+!results/simulation_results/.gitkeep
+!data/market_data/.gitkeep
+!data/scan_history/.gitkeep
+!logs/.gitkeep

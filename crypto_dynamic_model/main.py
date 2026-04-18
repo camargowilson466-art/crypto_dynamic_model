@@ -455,6 +455,18 @@ def main() -> None:
     exchange = connect()
     print(" OK")
 
+    # ── Market Store — historial incremental ─────────────────────
+    print("  Actualizando historial de mercado...", end="", flush=True)
+    try:
+        from data.market_store import get_store
+        _store = get_store()
+        _resumen = _store.update_all(top_n=200, verbose=False)
+        _store.start_background_updater(interval_s=3600, top_n=200)
+        print(f" {_resumen['pares_ok']} pares OK, "
+              f"{_resumen['velas_nuevas']} velas nuevas OK")
+    except Exception as _e:
+        print(f" Error: {_e} -- el bot continua sin historial local")
+
     # FLUJO: Arrancar directamente en Modo 2 (scanner) sin mostrar menu inicial.
     #        El unico punto de interaccion es el menu post-scan al finalizar.
     print(f"\n  Iniciando scanner de momentum...")

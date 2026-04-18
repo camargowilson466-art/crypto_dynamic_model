@@ -300,7 +300,7 @@
     ]
   },
   "force_raw_norm": false,
-  "actualizado_en": "2026-04-07T03:01:19.095626",
+  "actualizado_en": "2026-04-07T17:45:10.138561",
   "fuente": "binance_backtester_walk_forward",
   "n_trades_simulados": 116801,
   "pesos_score": {

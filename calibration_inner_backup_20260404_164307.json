@@ -1,0 +1,302 @@
+{
+  "ts": "2026-04-04T00:30:41.605370+00:00",
+  "n_trades": 2139,
+  "pesos": {
+    "M": 0.1498,
+    "V": 0.174,
+    "A": 0.1997,
+    "E": 0.1713,
+    "MA": 0.3051
+  },
+  "precision_p_tp": {
+    "0.3": {
+      "p_estimada": 0.3,
+      "p_real": 0.077,
+      "n": 26,
+      "sesgo": -0.223
+    },
+    "0.4": {
+      "p_estimada": 0.4,
+      "p_real": 0.33,
+      "n": 1062,
+      "sesgo": -0.07
+    },
+    "0.5": {
+      "p_estimada": 0.5,
+      "p_real": 0.154,
+      "n": 1051,
+      "sesgo": -0.346
+    }
+  },
+  "markov": {
+    "SYNTH/USDT": {
+      "WW": 0.696,
+      "WL": 0.304,
+      "LW": 0.355,
+      "LL": 0.645,
+      "n": 478
+    },
+    "FIL/USDT": {
+      "WW": 0.333,
+      "WL": 0.667,
+      "LW": 0.083,
+      "LL": 0.917,
+      "n": 55
+    },
+    "KERNEL/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.083,
+      "LL": 0.917,
+      "n": 68
+    },
+    "ARB/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.088,
+      "LL": 0.912,
+      "n": 75
+    },
+    "DOGE/USDT": {
+      "WW": 0.4,
+      "WL": 0.6,
+      "LW": 0.158,
+      "LL": 0.842,
+      "n": 49
+    },
+    "AIOT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.031,
+      "LL": 0.969,
+      "n": 34
+    },
+    "ETH/USDT": {
+      "WW": 0.6,
+      "WL": 0.4,
+      "LW": 0.261,
+      "LL": 0.739,
+      "n": 39
+    },
+    "BARD/USDT": {
+      "WW": 0.133,
+      "WL": 0.867,
+      "LW": 0.26,
+      "LL": 0.74,
+      "n": 66
+    },
+    "ENA/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.096,
+      "LL": 0.904,
+      "n": 58
+    },
+    "KITE/USDT": {
+      "WW": 0.167,
+      "WL": 0.833,
+      "LW": 0.2,
+      "LL": 0.8,
+      "n": 63
+    },
+    "ASTER/USDT": {
+      "WW": 0.143,
+      "WL": 0.857,
+      "LW": 0.222,
+      "LL": 0.778,
+      "n": 69
+    },
+    "DOT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.057,
+      "LL": 0.943,
+      "n": 57
+    },
+    "BEAT/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.116,
+      "LL": 0.884,
+      "n": 107
+    },
+    "HYPE/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.182,
+      "LL": 0.818,
+      "n": 66
+    },
+    "AVAX/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.082,
+      "LL": 0.918,
+      "n": 69
+    },
+    "AAVE/USDT": {
+      "WW": 0.375,
+      "WL": 0.625,
+      "LW": 0.079,
+      "LL": 0.921,
+      "n": 72
+    },
+    "BR/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.222,
+      "LL": 0.778,
+      "n": 23
+    },
+    "ARIA/USDT": {
+      "WW": 0.176,
+      "WL": 0.824,
+      "LW": 0.268,
+      "LL": 0.732,
+      "n": 74
+    },
+    "BNB/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.082,
+      "LL": 0.918,
+      "n": 54
+    },
+    "ADA/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.151,
+      "LL": 0.849,
+      "n": 62
+    },
+    "ALGO/USDT": {
+      "WW": 0.304,
+      "WL": 0.696,
+      "LW": 0.231,
+      "LL": 0.769,
+      "n": 89
+    },
+    "BCH/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.14,
+      "LL": 0.86,
+      "n": 58
+    },
+    "FET/USDT": {
+      "WW": 0.091,
+      "WL": 0.909,
+      "LW": 0.149,
+      "LL": 0.851,
+      "n": 79
+    },
+    "LINK/USDT": {
+      "WW": 0.667,
+      "WL": 0.333,
+      "LW": 0.136,
+      "LL": 0.864,
+      "n": 32
+    },
+    "BTC/USDT": {
+      "WW": 0.0,
+      "WL": 1.0,
+      "LW": 0.061,
+      "LL": 0.939,
+      "n": 36
+    },
+    "CFG/USDT": {
+      "WW": 0.286,
+      "WL": 0.714,
+      "LW": 0.179,
+      "LL": 0.821,
+      "n": 36
+    },
+    "EDGE/USDT": {
+      "WW": 0.143,
+      "WL": 0.857,
+      "LW": 0.375,
+      "LL": 0.625,
+      "n": 24
+    }
+  },
+  "pnl_rate": {
+    "por_hora": {
+      "23": {
+        "pnl_medio": -63.1655,
+        "n": 206
+      },
+      "0": {
+        "pnl_medio": -33.2814,
+        "n": 336
+      },
+      "1": {
+        "pnl_medio": -273.2991,
+        "n": 37
+      },
+      "10": {
+        "pnl_medio": -185.5249,
+        "n": 16
+      },
+      "11": {
+        "pnl_medio": -279.0927,
+        "n": 32
+      },
+      "17": {
+        "pnl_medio": -5.5942,
+        "n": 544
+      },
+      "19": {
+        "pnl_medio": -7.3603,
+        "n": 950
+      },
+      "22": {
+        "pnl_medio": -82.9181,
+        "n": 18
+      }
+    },
+    "por_fase": {},
+    "mejores_horas": [
+      "17",
+      "19",
+      "0"
+    ],
+    "peores_horas": [
+      "11",
+      "1",
+      "10"
+    ]
+  },
+  "ode_config": {
+    "_comment": "ACTIVADO BT12 — 2026-04-04: G* energy gate activo",
+    "enabled": true,
+    "G_star_min": 0.005,
+    "G_star_weak": 0.01,
+    "G_star_strong": 0.02,
+    "sizing_weak": 0.3,
+    "sizing_medium": 0.6,
+    "sizing_strong": 1.0
+  },
+  "ews_config": {
+    "_comment": "EWS log-only BT12 — 2026-04-04: desactivado, pesos teóricos sin calibrar",
+    "enabled": false,
+    "log_only": true,
+    "phi_prepump": 0.65,
+    "phi_watch": 0.55,
+    "sizing_prepump": 1.0,
+    "sizing_watch": 0.5,
+    "ganancia_sigmoide": 4.0,
+    "nota": "Desactivado BT12 — calibrar con datos reales antes de reactivar"
+  },
+  "entrada_diferida": {
+    "enabled": false,
+    "log_only": true,
+    "gap_velas": 8,
+    "sizing_inicial": 0.50,
+    "max_caida_pct": 0.03,
+    "señales_validas": ["ACCUMULATION", "MOMENTUM_BUILD"],
+    "cancelar_si": ["HIGH_PROB_PUMP"]
+},
+  "TP1_ATR_MULT": 2.5,
+  "TP2_ATR_MULT": 4.5,
+  "TP3_ATR_MULT": 8.0
+}

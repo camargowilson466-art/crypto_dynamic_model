@@ -1883,6 +1883,74 @@ def run_live_display(
         name="binance-recalibrator",
         daemon=True,
     ))
+
+    # Thread 9 — HMM shadow mode (solo observa, no bloquea trades)
+    def _hmm_thread() -> None:
+        """
+        Detecta régimen de mercado cada 1h usando el HMM entrenado.
+        SHADOW MODE: solo log, no bloquea ningún trade.
+        Una vez validado manualmente (~1 semana de datos), se puede conectar a los gates.
+        """
+        import pickle as _pickle
+        import logging as _log_hmm
+        _hmm_log = _log_hmm.getLogger("hmm-regime")
+        pkl_path  = "data/regime_detector.pkl"
+        _hmm_model_data = None
+
+        while not stop_event.is_set():
+            try:
+                if _hmm_model_data is None and os.path.exists(pkl_path):
+                    with open(pkl_path, "rb") as _fhmm:
+                        _hmm_model_data = _pickle.load(_fhmm)
+                    _hmm_log.info("[HMM] Modelo cargado — iniciando detección de régimen (shadow)")
+
+                if _hmm_model_data is not None:
+                    # Descargar últimas 30 velas 1h de BTCUSDT para el régimen global
+                    try:
+                        import requests as _req_hmm
+                        import numpy as _np_hmm
+                        _r_hmm = _req_hmm.get(
+                            "https://fapi.binance.com/fapi/v1/klines",
+                            params={"symbol": "BTCUSDT", "interval": "1h", "limit": 30},
+                            timeout=10,
+                        )
+                        if _r_hmm.ok:
+                            _k1h = _r_hmm.json()
+                            _closes = [float(k[4]) for k in _k1h]
+                            _vols   = [float(k[5]) for k in _k1h]
+                            _rets   = [((_closes[j] - _closes[j-1]) / _closes[j-1]) if _closes[j-1] > 0 else 0
+                                       for j in range(1, len(_closes))]
+                            _vol_m  = sum(_vols[:20]) / 20 if len(_vols) >= 20 else sum(_vols) / len(_vols)
+                            _feat   = _np_hmm.array([[
+                                _rets[-1] if _rets else 0,
+                                _vols[-1] / (_vol_m or 1),
+                                1.0, 0.0, 0.0,
+                            ]], dtype=float)
+                            _means = _hmm_model_data.get("means", _np_hmm.zeros(5))
+                            _stds  = _hmm_model_data.get("stds",  _np_hmm.ones(5))
+                            _stds[_stds < 1e-9] = 1.0
+                            _feat_norm = (_feat - _means) / _stds
+                            _model = _hmm_model_data["model"]
+                            _state = _model.predict(_feat_norm)[0]
+                            _state_names = {0: "BULL_TRENDING", 1: "LATERAL", 2: "BEAR"}
+                            _hmm_log.info(
+                                "[HMM] Régimen detectado: %s (estado=%d) — SHADOW",
+                                _state_names.get(_state, "?"), _state,
+                            )
+                    except Exception:
+                        pass
+
+            except Exception as _he:
+                _hmm_log.debug("[HMM] Error en ciclo: %s", _he)
+
+            stop_event.wait(timeout=3600)   # cada 1 hora
+
+    threads.append(threading.Thread(
+        target=_hmm_thread,
+        name="hmm-regime",
+        daemon=True,
+    ))
+
     for t in threads:
         t.start()
 
@@ -2467,40 +2535,63 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
         cb_status = (f"CB: {status['pause_reason'][:30]}"
                      if status["trading_paused"] else "CB: OK")
 
+        LIVE_MIN_JENS = 35
+        n_live_ready  = sum(1 for t in opens if getattr(t, "jens_score", 0) >= LIVE_MIN_JENS)
+        n_paper_only  = len(opens) - n_live_ready
+        trades_detail = (f"  ({n_live_ready} live-ready, {n_paper_only} paper-only)"
+                         if opens else "")
         lines.append(
             f"[white]Capital:[/] [bold]${status['capital']:,.2f}[/]  "
             f"[{pnl_color}]PnL: {status['pnl_usdt']:+.2f} "
             f"({status['pnl_pct']:+.1f}%)[/]  "
             f"[{cb_color}]{cb_status}[/]  "
-            f"[dim]Trades: {status['n_open']}/{_re_module.MAX_OPEN_TRADES}[/]"
+            f"[dim]Trades: {len(opens)}/{_re_module.MAX_OPEN_TRADES}{trades_detail}[/]"
         )
 
-        # Posiciones abiertas — max 5 visibles
-        MAX_VISIBLE = 5
+        # Posiciones abiertas — todas visibles (Fix 1: sin límite artificial)
         if opens:
             lines.append("[dim]" + "-" * 60 + "[/]")
-            for t in opens[:MAX_VISIBLE]:
-                upnl  = t.unrealized_pnl()
-                total_pnl = t.pnl_usdt + upnl   # parciales realizados + no realizado
-                upct  = total_pnl / t.position_size * 100 if t.position_size else 0
-                color = "bright_green" if total_pnl >= 0 else "bright_red"
-                tp_st = ("TP2" if t.tp2_hit else "TP1" if t.tp1_hit else "OPEN")
-                sym   = t.symbol.split("/")[0]
-                lev_val = getattr(t, "leverage", 1)
+            for t in opens:
+                upnl      = t.unrealized_pnl()
+                total_pnl = t.pnl_usdt + upnl
+                upct      = total_pnl / t.position_size * 100 if t.position_size else 0
+                color     = "bright_green" if total_pnl >= 0 else "bright_red"
+                tp_st     = ("TP2" if t.tp2_hit else "TP1" if t.tp1_hit else "OPEN")
+                sym       = t.symbol.split("/")[0]
+                ep        = t.entry_price
+                d         = t.direction
+                lev_val   = getattr(t, "leverage", 1)
                 lev_color = (
                     "bright_red"  if lev_val >= 7 else
                     "yellow"      if lev_val >= 4 else
                     "cyan"
                 )
+                # Fix 3: % precio (no apalancado) separado del % margen (apalancado)
+                pct_price = (t.current_price - ep) / ep * 100 if ep > 0 else 0.0
+                if d == "SHORT":
+                    pct_price = -pct_price
+
+                # Fix 4: alerta SL próximo (gap < 0.5% del precio actual)
+                sl_val   = getattr(t, "sl", 0.0)
+                sl_gap   = abs(t.current_price - sl_val) / t.current_price * 100 if t.current_price > 0 else 100
+                sl_alert = (f"  [bold red][!SL {sl_gap:.2f}%][/bold red]"
+                            if sl_gap < 0.5 else "")
+
+                # Fix 4: marker [PAPER] si Jens < umbral live
+                paper_tag = (f"  [dim yellow][PAPER][/dim yellow]"
+                             if getattr(t, "jens_score", 0) < LIVE_MIN_JENS else "")
+
                 lines.append(
-                    f"[bold]{sym: <8}[/] [{color}]{t.direction: <5}[/]"
-                    f" ${t.entry_price:.6f} -> ${t.current_price:.6f}"
-                    f"  [{color}]{upct:+.1f}% (${total_pnl:+.2f})[/]"
+                    f"[bold]{sym: <8}[/] [{color}]{d: <5}[/]"
+                    f" ${ep:.6f} -> ${t.current_price:.6f}"
+                    f"  {pct_price:+.2f}% precio"
+                    f"  [{color}][{upct:+.1f}% ×{lev_val}x] (${total_pnl:+.2f})[/]"
                     f"  RR:{t.rr_ratio:.1f}x"
                     f"  [{lev_color}]LEV:{lev_val}x[/]"
                     f"  J:{t.jens_score:.0f}"
                     f"  {tp_st}"
                     f"  [dim]{t.hold_hours():.1f}h[/]"
+                    f"{sl_alert}{paper_tag}"
                 )
                 # Línea de detalle — niveles del trade
                 sl  = getattr(t, "sl",            0.0)
@@ -2509,8 +2600,6 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                 tp3 = getattr(t, "tp3",           0.0)
                 pos = getattr(t, "position_size", 0.0)
                 atr = getattr(t, "atr_entry",     0.0)
-                ep  = t.entry_price
-                d   = t.direction
 
                 sl_type  = "ATR" if atr > 0 else "fijo"
                 sl_pct   = abs(ep - sl) / ep * 100 if ep > 0 else 0
@@ -2530,11 +2619,6 @@ def build_paper_trading_panel(pt: "PaperTrader") -> "Panel | None":
                     f"[dim]TP1:[/][yellow]${tp1:.6f}[/][dim]{_pct(tp1,ep,d)}[/]  "
                     f"[dim]TP2:[/][green]${tp2:.6f}[/][dim]{_pct(tp2,ep,d)}[/]  "
                     f"[dim]TP3:[/][bright_green]${tp3:.6f}[/][dim]{_pct(tp3,ep,d)}[/]"
-                )
-            hidden = len(opens) - MAX_VISIBLE
-            if hidden > 0:
-                lines.append(
-                    f"[dim]  ... y {hidden} posicion(es) mas — ver CSV para detalle[/]"
                 )
             lines.append(
                 "[dim]─── Presiona [/dim][bold yellow][X][/bold yellow][dim] para cerrar todas las posiciones ───[/dim]"
